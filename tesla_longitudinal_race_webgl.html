@@ -1,0 +1,637 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Tesla Longitudinal S-Wave vs. Transverse Light Race — Biển Ê-te Đàn Hồi (WebGL 3D)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #02050d; color: #e2e8f0;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    user-select: none;
+  }
+  #glCanvas, #hudCanvas {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    display: block;
+  }
+  #hudCanvas { pointer-events: none; }
+
+  .topbar {
+    position: absolute; top: 10px; left: 10px; right: 10px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 9px 13px;
+    background: rgba(5, 10, 24, 0.86);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 10px;
+    backdrop-filter: blur(10px);
+    z-index: 10;
+  }
+  .title-block h1 {
+    font-size: 13.5px; font-weight: 700;
+    background: linear-gradient(90deg, #fb7185, #fde68a, #38bdf8);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .title-block p { font-size: 10.5px; color: #94a3b8; margin-top: 2px; }
+
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  button {
+    background: rgba(15, 23, 42, 0.92); color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 6px; padding: 4px 9px; font-size: 11px; font-weight: 600;
+    cursor: pointer; transition: all 0.14s ease;
+  }
+  button:hover { border-color: #38bdf8; color: #ffffff; }
+  button.active {
+    background: rgba(14, 165, 233, 0.26);
+    border-color: #38bdf8; color: #ffffff;
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.24);
+  }
+  .slider-group {
+    display: flex; align-items: center; gap: 5px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-radius: 6px; padding: 3px 7px;
+    font-size: 10.5px; color: #cbd5e1;
+  }
+  .slider-group input[type="range"] { width: 68px; accent-color: #38bdf8; cursor: pointer; }
+
+  .left-panel {
+    position: absolute; left: 10px; bottom: 10px; width: 352px;
+    background: rgba(5, 10, 24, 0.87);
+    border: 1px solid rgba(56, 189, 248, 0.24);
+    border-radius: 10px; padding: 10px 12px;
+    font-size: 11px; line-height: 1.44; color: #cbd5e1;
+    backdrop-filter: blur(10px); z-index: 10;
+  }
+  .left-panel h2 { font-size: 11.5px; color: #fde68a; margin-bottom: 5px; }
+  .tel-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 5px;
+    margin-top: 6px; padding-top: 6px;
+    border-top: 1px solid rgba(148, 163, 184, 0.16);
+    font-family: Consolas, monospace; font-size: 10.5px;
+  }
+  .tel-box { background: rgba(15, 23, 42, 0.72); border-radius: 5px; padding: 4px 7px; }
+  .tel-lbl { color: #94a3b8; font-size: 9.5px; display: block; }
+  .tel-val { color: #fde68a; font-weight: 700; }
+
+  .bottom-right {
+    position: absolute; right: 10px; bottom: 10px;
+    background: rgba(5, 10, 24, 0.88);
+    border: 1px solid rgba(52, 211, 153, 0.32);
+    border-radius: 8px; padding: 6px 11px;
+    font-family: Consolas, monospace; font-size: 11px; color: #6ee7b7;
+    z-index: 10; pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="glCanvas"></canvas>
+<canvas id="hudCanvas"></canvas>
+
+<div class="topbar">
+  <div class="title-block">
+    <h1>Cuộc Đua Sóng Ngang Ánh Sáng (c) vs. Sóng Dọc Nén Ê-te Tesla (c_S &gt; c)</h1>
+    <p>Kéo xoay 3D · Cuộn zoom · Chỉnh Tỷ số độ cứng nén K/Gₐ để xem sóng dọc vượt mặt tia sáng và tạo nón Cherenkov ngược</p>
+  </div>
+  <div class="controls">
+    <button class="mode-btn active" data-mode="pulse_race">Xung Đua Tesla (c_S vs c)</button>
+    <button class="mode-btn" data-mode="closed_circuit">Mạch Đóng (Bảo Toàn Điện Tích)</button>
+    <button class="mode-btn" data-mode="cherenkov_mach">Nguồn Bay v &gt; c (Nón Cherenkov)</button>
+    <button id="fireBtn">Phóng Xung Mới</button>
+    <button id="playBtn">Tạm Dừng</button>
+    <div class="slider-group">
+      <span>Độ cứng K/Gₐ</span>
+      <input id="kSlider" type="range" min="0.2" max="12.0" step="0.2" value="4.0" />
+      <span id="kVal">4.0</span>
+    </div>
+    <div class="slider-group">
+      <span>Tốc độ nguồn</span>
+      <input id="vSrcSlider" type="range" min="1.1" max="2.2" step="0.05" value="1.45" />
+      <span id="vSrcVal">1.45c</span>
+    </div>
+  </div>
+</div>
+
+<div class="left-panel">
+  <h2>Cơ Học Hai Tốc Độ Trên Cùng Nền Ê-te Đàn Hồi</h2>
+  <p>
+    Sóng cắt ngang (<b>Ánh sáng</b>, <b style="color:#38bdf8;">Xanh Lam</b>) truyền với <span style="font-family:Consolas,monospace;">c = √(Gₐ/ρ₀)</span>. Còn sóng nén dọc (<b>Xung Tesla S</b>, <b style="color:#fb7185;">Đỏ Cam</b>) phụ thuộc mô-đun nén khối <i>K</i> nên chạy nhanh hơn với <b style="color:#fde68a;">c<sub>S</sub> = c√(K/Gₐ + 4/3)</b>. Ở chế độ <b>Mạch Đóng</b> (∂ₜρ + ∇·J = 0), sóng dọc tự triệt tiêu hoàn toàn!
+  </p>
+  <div class="tel-grid">
+    <div class="tel-box"><span class="tel-lbl">Tốc độ sóng dọc c_S</span><span class="tel-val" id="telCs" style="color:#fb7185;">2.31 c</span></div>
+    <div class="tel-box"><span class="tel-lbl">Tốc độ ánh sáng ngang</span><span class="tel-val" id="telC" style="color:#38bdf8;">1.00 c</span></div>
+    <div class="tel-box"><span class="tel-lbl">Độ lệch tới Trạm Thu Δt</span><span class="tel-val" id="telDt">--</span></div>
+    <div class="tel-box"><span class="tel-lbl">Kích thích sóng dọc S</span><span class="tel-val" id="telSstate">--</span></div>
+  </div>
+</div>
+
+<div class="bottom-right" id="statsBadge">WebGL | Xung Đua Tesla | 60 FPS</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const glCanvas = document.getElementById('glCanvas');
+  const hudCanvas = document.getElementById('hudCanvas');
+  const hud = hudCanvas.getContext('2d');
+  const gl = glCanvas.getContext('webgl', { antialias: true, alpha: false });
+  if (!gl) { alert('WebGL không được hỗ trợ.'); return; }
+
+  // UI refs
+  const modeBtns = Array.from(document.querySelectorAll('.mode-btn'));
+  const fireBtn = document.getElementById('fireBtn');
+  const playBtn = document.getElementById('playBtn');
+  const kSlider = document.getElementById('kSlider');
+  const vSrcSlider = document.getElementById('vSrcSlider');
+  const kVal = document.getElementById('kVal');
+  const vSrcVal = document.getElementById('vSrcVal');
+  const telCs = document.getElementById('telCs');
+  const telC = document.getElementById('telC');
+  const telDt = document.getElementById('telDt');
+  const telSstate = document.getElementById('telSstate');
+  const statsBadge = document.getElementById('statsBadge');
+
+  // Physics constants
+  let simMode = 'pulse_race'; // pulse_race | closed_circuit | cherenkov_mach
+  let paused = false;
+  let simTime = 0;
+  let kRatio = 4.0; // K / G_a => c_S / c = sqrt(K/G_a + 4/3)
+  let vSrcRatio = 1.45; // for cherenkov_mach mode
+  const C_SPEED = 2.6; // sim units per second for transverse light c
+  const TX_X = -5.2, RX_X = 5.2; // Transmitter & Receiver x-positions
+
+  function getCsRatio() {
+    return Math.sqrt(kRatio + 4.0 / 3.0);
+  }
+
+  // Pulse clock for single/periodic race launches
+  let pulseEpoch = 0.0;
+  // Receiver oscilloscope buffers
+  const HIST = 140;
+  const rxHistS = new Float32Array(HIST);
+  const rxHistT = new Float32Array(HIST);
+  let histPtr = 0;
+
+  // Camera
+  let camYaw = 0.28;
+  let camPitch = 0.56;
+  let camDist = 15.6;
+  let dragActive = false, lastMouseX = 0, lastMouseY = 0;
+
+  let frameCount = 0, lastFpsTs = performance.now(), currentFps = 60;
+  let W = window.innerWidth, H = window.innerHeight;
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    glCanvas.width = Math.floor(W * dpr); glCanvas.height = Math.floor(H * dpr);
+    hudCanvas.width = Math.floor(W * dpr); hudCanvas.height = Math.floor(H * dpr);
+    hud.setTransform(dpr, 0, 0, dpr, 0, 0);
+    gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // --- Shaders ---
+  const vsSource = `
+    attribute vec3 aPos;
+    attribute vec4 aColor;
+    attribute float aSize;
+    uniform mat4 uMVP;
+    uniform float uPointScale;
+    varying vec4 vColor;
+    void main() {
+      vec4 clip = uMVP * vec4(aPos, 1.0);
+      gl_Position = clip;
+      float w = max(clip.w, 0.5);
+      gl_PointSize = clamp(aSize * uPointScale / w, 1.2, 20.0);
+      vColor = aColor;
+    }
+  `;
+  const fsSource = `
+    precision mediump float;
+    uniform float uIsPoint;
+    varying vec4 vColor;
+    void main() {
+      if (uIsPoint > 0.5) {
+        vec2 c = gl_PointCoord - vec2(0.5);
+        float r2 = dot(c, c);
+        if (r2 > 0.25) discard;
+        float glow = exp(-r2 * 10.5);
+        gl_FragColor = vec4(vColor.rgb, vColor.a * glow);
+      } else {
+        gl_FragColor = vColor;
+      }
+    }
+  `;
+  function compileShader(type, src) {
+    const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); return sh;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vsSource));
+  gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fsSource));
+  gl.linkProgram(prog); gl.useProgram(prog);
+
+  const locPos = gl.getAttribLocation(prog, 'aPos');
+  const locColor = gl.getAttribLocation(prog, 'aColor');
+  const locSize = gl.getAttribLocation(prog, 'aSize');
+  const locMVP = gl.getUniformLocation(prog, 'uMVP');
+  const locPointScale = gl.getUniformLocation(prog, 'uPointScale');
+  const locIsPoint = gl.getUniformLocation(prog, 'uIsPoint');
+  gl.enableVertexAttribArray(locPos);
+  gl.enableVertexAttribArray(locColor);
+  gl.enableVertexAttribArray(locSize);
+
+  const posBuf = gl.createBuffer(), colBuf = gl.createBuffer(), sizeBuf = gl.createBuffer();
+
+  // Matrix math
+  function matPerspective(fovRad, aspect, near, far) {
+    const f = 1.0 / Math.tan(fovRad * 0.5), nf = 1.0 / (near - far);
+    return new Float32Array([f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]);
+  }
+  function matLookAt(eye, center, up) {
+    let zx = eye[0]-center[0], zy = eye[1]-center[1], zz = eye[2]-center[2];
+    let len = Math.hypot(zx, zy, zz) || 1; zx /= len; zy /= len; zz /= len;
+    let xx = up[1]*zz - up[2]*zy, xy = up[2]*zx - up[0]*zz, xz = up[0]*zy - up[1]*zx;
+    len = Math.hypot(xx, xy, xz) || 1; xx /= len; xy /= len; xz /= len;
+    const yx = zy*xz - zz*xy, yy = zz*xx - zx*xz, yz = zx*xy - zy*xx;
+    return new Float32Array([
+      xx,yx,zx,0, xy,yy,zy,0, xz,yz,zz,0,
+      -(xx*eye[0]+xy*eye[1]+xz*eye[2]), -(yx*eye[0]+yy*eye[1]+yz*eye[2]), -(zx*eye[0]+zy*eye[1]+zz*eye[2]), 1
+    ]);
+  }
+  function matMul(a, b) {
+    const out = new Float32Array(16);
+    for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++)
+      out[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+    return out;
+  }
+  function getCameraMatrix() {
+    const ex = camDist * Math.cos(camPitch) * Math.sin(camYaw);
+    const ey = camDist * Math.sin(camPitch);
+    const ez = camDist * Math.cos(camPitch) * Math.cos(camYaw);
+    return matMul(matPerspective(42 * Math.PI / 180, W / Math.max(H, 1), 0.2, 120.0), matLookAt([ex, ey, ez], [0, -0.2, 0], [0, 1, 0]));
+  }
+  function projectToScreen(x, y, z, mvp) {
+    const cx = mvp[0]*x + mvp[4]*y + mvp[8]*z + mvp[12];
+    const cy = mvp[1]*x + mvp[5]*y + mvp[9]*z + mvp[13];
+    const cw = mvp[3]*x + mvp[7]*y + mvp[11]*z + mvp[15];
+    if (cw <= 0.1) return null;
+    return { x: (cx / cw * 0.5 + 0.5) * W, y: (0.5 - cy / cw * 0.5) * H };
+  }
+
+  // Dynamic WebGL buffers
+  const MAX_VERTS = 16000;
+  const posArr = new Float32Array(MAX_VERTS * 3);
+  const colArr = new Float32Array(MAX_VERTS * 4);
+  const sizeArr = new Float32Array(MAX_VERTS);
+  function pushVert(idx, x, y, z, r, g, b, a, sz) {
+    posArr[idx*3]=x; posArr[idx*3+1]=y; posArr[idx*3+2]=z;
+    colArr[idx*4]=r; colArr[idx*4+1]=g; colArr[idx*4+2]=b; colArr[idx*4+3]=a;
+    sizeArr[idx]=sz;
+  }
+  function flushDraw(count, drawMode, pointScale, isPoint) {
+    if (count <= 0) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, posArr.subarray(0, count * 3), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, colBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, colArr.subarray(0, count * 4), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locColor, 4, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, sizeBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, sizeArr.subarray(0, count), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locSize, 1, gl.FLOAT, false, 0, 0);
+    gl.uniform1f(locPointScale, pointScale);
+    gl.uniform1f(locIsPoint, isPoint ? 1.0 : 0.0);
+    gl.drawArrays(drawMode, 0, count);
+  }
+
+  // Evaluate Longitudinal (S-wave) & Transverse (Light) amplitude at (x, z)
+  function evalWavesAt(x, z, age) {
+    const csSpeed = C_SPEED * getCsRatio();
+    let ampS = 0.0, ampT = 0.0;
+    let dispX = 0.0, dispZ = 0.0;
+
+    if (simMode === 'pulse_race' || simMode === 'closed_circuit') {
+      const dx = x - TX_X, dz = z;
+      const r = Math.hypot(dx, dz) + 1e-4;
+      const rT = C_SPEED * age;
+      const rS = csSpeed * age;
+
+      // Transverse light packet (Gaussian ring at r = c * t)
+      const drT = r - rT;
+      const envT = Math.exp(-(drT * drT) / 0.38) / Math.sqrt(r + 0.65);
+      ampT = 1.65 * envT * Math.cos(drT * 6.5);
+
+      // Longitudinal S-wave compression ring (ONLY excited when charge conservation is broken / pulse_race!)
+      if (simMode === 'pulse_race') {
+        const drS = r - rS;
+        const envS = Math.exp(-(drS * drS) / 0.42) / Math.sqrt(r + 0.65);
+        ampS = 1.75 * envS * Math.cos(drS * 5.2);
+        // Actual physical longitudinal displacement along radial direction!
+        dispX = (dx / r) * ampS * 0.42;
+        dispZ = (dz / r) * ampS * 0.42;
+      }
+    } else {
+      // Moving source v_src in [1.1c .. 2.2c] emitted periodically across [-6.5, +6.5]
+      const period = 4.6;
+      const tCycle = (simTime % period);
+      const srcXNow = -6.0 + (vSrcRatio * C_SPEED) * tCycle;
+      const srcVel = vSrcRatio * C_SPEED;
+      const nEmitters = 16;
+      for (let e = 0; e < nEmitters; e++) {
+        const tEmit = (e / nEmitters) * tCycle;
+        const dtPast = tCycle - tEmit;
+        if (dtPast <= 0.02) continue;
+        const ex = -6.0 + srcVel * tEmit;
+        const dx = x - ex, dz = z;
+        const r = Math.hypot(dx, dz) + 1e-4;
+
+        // Transverse Cherenkov wavelets (r = c * dtPast) -> builds V-cone when vSrc > c!
+        const drT = r - C_SPEED * dtPast;
+        const envT = Math.exp(-(drT * drT) / 0.16) / (1.0 + 0.4 * dtPast);
+        ampT += 0.55 * envT * Math.cos(drT * 8.0);
+
+        // Longitudinal S-wavelets (r = c_S * dtPast) -> outruns source if c_S > v_src!
+        const drS = r - csSpeed * dtPast;
+        const envS = Math.exp(-(drS * drS) / 0.22) / (1.0 + 0.4 * dtPast);
+        const sContrib = 0.52 * envS * Math.cos(drS * 6.0);
+        ampS += sContrib;
+        dispX += (dx / r) * sContrib * 0.16;
+        dispZ += (dz / r) * sContrib * 0.16;
+      }
+    }
+    return { ampS, ampT, dispX, dispZ };
+  }
+
+  function drawScene(mvp) {
+    gl.uniformMatrix4fv(locMVP, false, mvp);
+    const period = 5.4;
+    const age = (simTime - pulseEpoch) % period;
+    const csSpeed = C_SPEED * getCsRatio();
+
+    // 1. LINE PASS: Transmitter & Receiver Towers + Propagating Wavefront Reference Rings
+    let v = 0;
+    if (simMode !== 'cherenkov_mach') {
+      // Transmitter tower at TX_X, Receiver tower at RX_X
+      for (const tx of [TX_X, RX_X]) {
+        const isTx = tx < 0;
+        const col = isTx ? [1.0, 0.85, 0.35] : [0.45, 0.95, 0.78];
+        pushVert(v++, tx, -0.5, 0, ...col, 0.9, 1);
+        pushVert(v++, tx,  1.5, 0, ...col, 0.9, 1);
+        pushVert(v++, tx - 0.35, 1.15, 0, ...col, 0.7, 1);
+        pushVert(v++, tx + 0.35, 1.15, 0, ...col, 0.7, 1);
+      }
+
+      // Expanding circular wavefront rings showing c vs c_S cleanly!
+      const rT = C_SPEED * age;
+      const rS = csSpeed * age;
+      const segs = 64;
+      if (rT < 13.0) {
+        for (let k = 0; k < segs; k++) {
+          const a0 = (k / segs) * Math.PI * 2, a1 = ((k + 1) / segs) * Math.PI * 2;
+          pushVert(v++, TX_X + Math.cos(a0)*rT, 0.28, Math.sin(a0)*rT, 0.22, 0.88, 1.0, 0.78, 1);
+          pushVert(v++, TX_X + Math.cos(a1)*rT, 0.28, Math.sin(a1)*rT, 0.22, 0.88, 1.0, 0.78, 1);
+        }
+      }
+      if (simMode === 'pulse_race' && rS < 15.0) {
+        for (let k = 0; k < segs; k++) {
+          const a0 = (k / segs) * Math.PI * 2, a1 = ((k + 1) / segs) * Math.PI * 2;
+          pushVert(v++, TX_X + Math.cos(a0)*rS, 0.10, Math.sin(a0)*rS, 1.0, 0.38, 0.42, 0.85, 1);
+          pushVert(v++, TX_X + Math.cos(a1)*rS, 0.10, Math.sin(a1)*rS, 1.0, 0.38, 0.42, 0.85, 1);
+        }
+      }
+    } else {
+      // Draw Cherenkov cone lines from current flying source position!
+      const tCycle = simTime % 4.6;
+      const srcX = -6.0 + (vSrcRatio * C_SPEED) * tCycle;
+      const sinTheta = Math.min(0.99, 1.0 / vSrcRatio);
+      const coneLen = 6.5;
+      const backX = srcX - coneLen * Math.sqrt(1 - sinTheta * sinTheta);
+      const wingZ = coneLen * sinTheta;
+      // Optical Cherenkov shock cone (Cyan)
+      pushVert(v++, srcX, 0.22, 0, 0.25, 0.92, 1.0, 0.85, 1);
+      pushVert(v++, backX, 0.22,  wingZ, 0.25, 0.92, 1.0, 0.15, 1);
+      pushVert(v++, srcX, 0.22, 0, 0.25, 0.92, 1.0, 0.85, 1);
+      pushVert(v++, backX, 0.22, -wingZ, 0.25, 0.92, 1.0, 0.15, 1);
+      // Source flight axis
+      pushVert(v++, -6.5, 0.0, 0, 0.65, 0.75, 0.9, 0.3, 1);
+      pushVert(v++,  6.5, 0.0, 0, 0.65, 0.75, 0.9, 0.3, 1);
+    }
+    flushDraw(v, gl.LINES, 1.0, false);
+
+    // 2. POINT PASS: 82 x 42 Elastic Ether Bed showing real Longitudinal Compression (Δx) + Transverse Shear (Δy)
+    v = 0;
+    const GNX = 82, GNZ = 42;
+    const spanX = 14.0, spanZ = 8.4;
+    for (let iz = 0; iz < GNZ; iz++) {
+      const z0 = (iz / (GNZ - 1) - 0.5) * spanZ;
+      for (let ix = 0; ix < GNX; ix++) {
+        const x0 = (ix / (GNX - 1) - 0.5) * spanX;
+        const w = evalWavesAt(x0, z0, age);
+        const absS = Math.min(1.0, Math.abs(w.ampS));
+        const absT = Math.min(1.0, Math.abs(w.ampT));
+
+        // Actual physical displacement: Longitudinal shifts x/z, Transverse shifts y!
+        const px = x0 + w.dispX;
+        const py = w.ampT * 0.65;
+        const pz = z0 + w.dispZ;
+
+        // Color blend: Crimson-Amber for Longitudinal S-wave compression, Cyan-Blue for Transverse Light
+        const r = Math.min(1, 0.14 + 0.86 * absS + 0.18 * absT);
+        const g = Math.min(1, 0.24 + 0.42 * absS + 0.65 * absT);
+        const b = Math.min(1, 0.48 + 0.52 * absT - 0.22 * absS);
+        const a = 0.24 + 0.72 * Math.min(1.0, absS + absT);
+        const sz = 2.6 + 3.6 * absT + 3.8 * absS;
+        pushVert(v++, px, py, pz, r, g, b, a, sz);
+      }
+    }
+
+    // Highlight flying Cherenkov source bead or Tx/Rx beacons
+    if (simMode === 'cherenkov_mach') {
+      const srcX = -6.0 + (vSrcRatio * C_SPEED) * (simTime % 4.6);
+      pushVert(v++, srcX, 0.25, 0, 1.0, 0.96, 0.65, 1.0, 14.0);
+    } else {
+      pushVert(v++, TX_X, 1.5, 0, 1.0, 0.9, 0.45, 0.98, 12.0);
+      pushVert(v++, RX_X, 1.5, 0, 0.45, 1.0, 0.8, 0.98, 12.0);
+    }
+    flushDraw(v, gl.POINTS, 34.0, true);
+  }
+
+  function drawHudAndScope(mvp) {
+    hud.clearRect(0, 0, W, H);
+    const csRatio = getCsRatio();
+    const csSpeed = C_SPEED * csRatio;
+    const dist = RX_X - TX_X; // 10.4
+    const tC = dist / C_SPEED;
+    const tS = dist / csSpeed;
+    const deltaT = tC - tS;
+
+    telCs.textContent = `${csRatio.toFixed(2)} c`;
+    telC.textContent = `1.00 c`;
+    if (simMode === 'pulse_race') {
+      telDt.textContent = `Sớm hơn ${deltaT.toFixed(2)} s`;
+      telSstate.textContent = 'Phát xung mạnh (S ≠ 0)';
+      telSstate.style.color = '#fb7185';
+    } else if (simMode === 'closed_circuit') {
+      telDt.textContent = 'Không có S';
+      telSstate.textContent = 'Triệt tiêu (S ≡ 0)';
+      telSstate.style.color = '#94a3b8';
+    } else {
+      telDt.textContent = vSrcRatio < csRatio ? 'S vượt mặt nguồn!' : 'Cả hai tạo nón';
+      telSstate.textContent = vSrcRatio < csRatio ? `v < c_S (${csRatio.toFixed(2)}c)` : `v > c_S`;
+      telSstate.style.color = '#fde68a';
+    }
+
+    // Floating labels in 3D space
+    hud.font = '600 11.5px "Segoe UI", system-ui, sans-serif';
+    if (simMode !== 'cherenkov_mach') {
+      const pTx = projectToScreen(TX_X, 1.85, 0, mvp);
+      const pRx = projectToScreen(RX_X, 1.85, 0, mvp);
+      if (pTx) {
+        hud.fillStyle = 'rgba(5,10,24,0.78)';
+        hud.fillRect(pTx.x - 48, pTx.y - 16, 98, 18);
+        hud.fillStyle = '#fde68a';
+        hud.fillText('Trạm Phát Tesla', pTx.x - 42, pTx.y - 3);
+      }
+      if (pRx) {
+        hud.fillStyle = 'rgba(5,10,24,0.78)';
+        hud.fillRect(pRx.x - 40, pRx.y - 16, 82, 18);
+        hud.fillStyle = '#6ee7b7';
+        hud.fillText('Trạm Thu S/E', pRx.x - 34, pRx.y - 3);
+      }
+    } else {
+      const srcX = -6.0 + (vSrcRatio * C_SPEED) * (simTime % 4.6);
+      const pSrc = projectToScreen(srcX, 0.75, 0, mvp);
+      if (pSrc) {
+        hud.fillStyle = 'rgba(5,10,24,0.8)';
+        hud.fillRect(pSrc.x - 58, pSrc.y - 16, 122, 18);
+        hud.fillStyle = '#fde68a';
+        hud.fillText(`Nguồn bay v = ${vSrcRatio.toFixed(2)}c`, pSrc.x - 52, pSrc.y - 3);
+      }
+    }
+
+    // Bottom-right Dual-Channel Receiver Oscilloscope
+    const bw = 340, bh = 164;
+    const bx = W - bw - 10, by = H - bh - 44;
+    hud.fillStyle = 'rgba(5, 10, 24, 0.88)';
+    hud.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+    hud.lineWidth = 1;
+    hud.beginPath();
+    hud.roundRect(bx, by, bw, bh, 9);
+    hud.fill();
+    hud.stroke();
+
+    hud.fillStyle = '#e2e8f0';
+    hud.font = '700 11px "Segoe UI", system-ui, sans-serif';
+    hud.fillText('Dao Động Ký Tại Trạm Thu (Thời Gian Tới)', bx + 12, by + 18);
+
+    const zeroY = by + 94;
+    hud.strokeStyle = 'rgba(148,163,184,0.28)';
+    hud.setLineDash([4, 3]);
+    hud.beginPath(); hud.moveTo(bx + 12, zeroY); hud.lineTo(bx + bw - 12, zeroY); hud.stroke();
+    hud.setLineDash([]);
+
+    function plotScope(arr, color) {
+      hud.beginPath();
+      hud.strokeStyle = color;
+      hud.lineWidth = 1.9;
+      for (let i = 0; i < HIST; i++) {
+        const idx = (histPtr + i) % HIST;
+        const px = bx + 12 + (i / (HIST - 1)) * (bw - 24);
+        const py = zeroY - Math.max(-1.0, Math.min(1.0, arr[idx])) * 48;
+        if (i === 0) hud.moveTo(px, py); else hud.lineTo(px, py);
+      }
+      hud.stroke();
+    }
+    plotScope(rxHistT, '#38bdf8');
+    plotScope(rxHistS, '#fb7185');
+
+    hud.font = '600 9.5px "Segoe UI", system-ui, sans-serif';
+    hud.fillStyle = '#fb7185'; hud.fillText('━ Sóng dọc S (Tới trước!)', bx + 14, by + bh - 12);
+    hud.fillStyle = '#38bdf8'; hud.fillText('━ Ánh sáng ngang E (Tới sau)', bx + 172, by + bh - 12);
+  }
+
+  // --- Events ---
+  glCanvas.addEventListener('pointerdown', (e) => {
+    dragActive = true; lastMouseX = e.clientX; lastMouseY = e.clientY;
+    glCanvas.setPointerCapture(e.pointerId);
+  });
+  glCanvas.addEventListener('pointermove', (e) => {
+    if (!dragActive) return;
+    camYaw -= (e.clientX - lastMouseX) * 0.0065;
+    camPitch = Math.max(0.05, Math.min(1.42, camPitch + (e.clientY - lastMouseY) * 0.0065));
+    lastMouseX = e.clientX; lastMouseY = e.clientY;
+  });
+  glCanvas.addEventListener('pointerup', () => { dragActive = false; });
+  glCanvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    camDist = Math.max(7.5, Math.min(28.0, camDist + e.deltaY * 0.01));
+  }, { passive: false });
+
+  modeBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      simMode = btn.dataset.mode;
+      modeBtns.forEach(b => b.classList.toggle('active', b === btn));
+      pulseEpoch = simTime;
+      rxHistS.fill(0); rxHistT.fill(0);
+    });
+  });
+  fireBtn.addEventListener('click', () => {
+    pulseEpoch = simTime;
+  });
+  playBtn.addEventListener('click', () => {
+    paused = !paused;
+    playBtn.textContent = paused ? 'Tiếp Tục' : 'Tạm Dừng';
+    playBtn.classList.toggle('active', paused);
+  });
+  kSlider.addEventListener('input', () => {
+    kRatio = parseFloat(kSlider.value); kVal.textContent = kRatio.toFixed(1);
+  });
+  vSrcSlider.addEventListener('input', () => {
+    vSrcRatio = parseFloat(vSrcSlider.value); vSrcVal.textContent = vSrcRatio.toFixed(2) + 'c';
+  });
+
+  // --- Main Loop ---
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.disable(gl.DEPTH_TEST);
+
+  // Start slightly into the race (~1.6s) so both fronts are already racing visibly across the tank!
+  simTime = 1.65;
+  let lastTs = performance.now();
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.max(0.0, Math.min(0.035, (now - lastTs) / 1000));
+    lastTs = now;
+
+    if (!paused) {
+      simTime += dt;
+      const age = (simTime - pulseEpoch) % 5.4;
+      const wRx = evalWavesAt(RX_X, 0, age);
+      rxHistS[histPtr] = wRx.ampS * 1.4;
+      rxHistT[histPtr] = wRx.ampT * 1.4;
+      histPtr = (histPtr + 1) % HIST;
+    }
+
+    gl.clearColor(0.008, 0.018, 0.050, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    const mvp = getCameraMatrix();
+    drawScene(mvp);
+    drawHudAndScope(mvp);
+
+    frameCount++;
+    if (now - lastFpsTs >= 500) {
+      currentFps = Math.round((frameCount * 1000) / (now - lastFpsTs));
+      frameCount = 0; lastFpsTs = now;
+      const mLabel = simMode === 'pulse_race' ? 'Xung Đua Tesla' : (simMode === 'closed_circuit' ? 'Mạch Đóng' : 'Nón Cherenkov');
+      statsBadge.textContent = `WebGL | ${mLabel} | ${currentFps} FPS`;
+    }
+  }
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

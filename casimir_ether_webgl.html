@@ -1,0 +1,688 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Casimir Effect in Zero-Point Ether Wave Sea — Hiệu Ứng Casimir (WebGL 3D)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #02050d; color: #e2e8f0;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    user-select: none;
+  }
+  #glCanvas, #hudCanvas {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    display: block;
+  }
+  #hudCanvas { pointer-events: none; }
+
+  .topbar {
+    position: absolute; top: 10px; left: 10px; right: 10px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 9px 13px;
+    background: rgba(5, 10, 24, 0.86);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 10px;
+    backdrop-filter: blur(10px);
+    z-index: 10;
+  }
+  .title-block h1 {
+    font-size: 13.5px; font-weight: 700;
+    background: linear-gradient(90deg, #38bdf8, #a7f3d0, #fde68a);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .title-block p { font-size: 10.5px; color: #94a3b8; margin-top: 2px; }
+
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  button {
+    background: rgba(15, 23, 42, 0.92); color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 6px; padding: 4px 9px; font-size: 11px; font-weight: 600;
+    cursor: pointer; transition: all 0.14s ease;
+  }
+  button:hover { border-color: #38bdf8; color: #ffffff; }
+  button.active {
+    background: rgba(14, 165, 233, 0.26);
+    border-color: #38bdf8; color: #ffffff;
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.24);
+  }
+  .slider-group {
+    display: flex; align-items: center; gap: 5px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-radius: 6px; padding: 3px 7px;
+    font-size: 10.5px; color: #cbd5e1;
+  }
+  .slider-group input[type="range"] { width: 72px; accent-color: #38bdf8; cursor: pointer; }
+
+  .left-panel {
+    position: absolute; left: 10px; bottom: 10px; width: 350px;
+    background: rgba(5, 10, 24, 0.87);
+    border: 1px solid rgba(56, 189, 248, 0.24);
+    border-radius: 10px; padding: 10px 12px;
+    font-size: 11px; line-height: 1.44; color: #cbd5e1;
+    backdrop-filter: blur(10px); z-index: 10;
+  }
+  .left-panel h2 { font-size: 11.5px; color: #38bdf8; margin-bottom: 5px; }
+  .tel-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 5px;
+    margin-top: 6px; padding-top: 6px;
+    border-top: 1px solid rgba(148, 163, 184, 0.16);
+    font-family: Consolas, monospace; font-size: 10.5px;
+  }
+  .tel-box { background: rgba(15, 23, 42, 0.72); border-radius: 5px; padding: 4px 7px; }
+  .tel-lbl { color: #94a3b8; font-size: 9.5px; display: block; }
+  .tel-val { color: #fde68a; font-weight: 700; }
+
+  .bottom-right {
+    position: absolute; right: 10px; bottom: 10px;
+    background: rgba(5, 10, 24, 0.88);
+    border: 1px solid rgba(52, 211, 153, 0.32);
+    border-radius: 8px; padding: 6px 11px;
+    font-family: Consolas, monospace; font-size: 11px; color: #6ee7b7;
+    z-index: 10; pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="glCanvas"></canvas>
+<canvas id="hudCanvas"></canvas>
+
+<div class="topbar">
+  <div class="title-block">
+    <h1>Hiệu Ứng Casimir 3D — Áp Suất Bức Xạ Sóng Nền Ê-te Giữa Hai Tấm Gương</h1>
+    <p>Kéo xoay 3D · Cuộn zoom · Chỉnh Khoảng cách d hoặc bấm Thả Tự Do để xem áp suất sóng ngoài ép hai tấm gương khép lại</p>
+  </div>
+  <div class="controls">
+    <button id="freeBtn">Thả Tự Do Tấm Gương</button>
+    <button id="narrowBtn">Khe Siêu Hẹp (0.55 µm)</button>
+    <button id="wideBtn">Khe Rộng (2.80 µm)</button>
+    <button id="playBtn">Tạm Dừng</button>
+    <div class="slider-group">
+      <span>Khoảng cách d</span>
+      <input id="distSlider" type="range" min="0.45" max="3.40" step="0.05" value="1.65" />
+      <span id="distVal">1.65 µm</span>
+    </div>
+    <div class="slider-group">
+      <span>Biên độ sóng nền</span>
+      <input id="ampSlider" type="range" min="0.4" max="2.0" step="0.1" value="1.1" />
+      <span id="ampVal">1.1x</span>
+    </div>
+  </div>
+</div>
+
+<div class="left-panel">
+  <h2>Tại sao chân không lại đẩy 2 tấm gương hút nhau?</h2>
+  <p>
+    Bên ngoài hai tấm gương, biển sóng Ê-te chứa đầy đủ mọi bước sóng va đập vào mặt ngoài (<b style="color:#38bdf8;">P<sub>ngoài</sub> lớn</b>). Nhưng bên trong khe hẹp <i>d</i>, sóng phải triệt tiêu tại hai mặt gương nên <b>chỉ các sóng dừng cộng hưởng λ<sub>n</sub> = 2d/n</b> mới tồn tại được (<b style="color:#fde68a;">P<sub>trong</sub> nhỏ</b>). Càng khép sát, số mode lọt khe càng giảm, tạo lực ép <b style="color:#fb7185;">P<sub>C</sub> = −π²ℏc / (240 d⁴)</b> đẩy hai tấm sập vào nhau!
+  </p>
+  <div class="tel-grid">
+    <div class="tel-box"><span class="tel-lbl">Khoảng cách khe d</span><span class="tel-val" id="telDist">1.65 µm</span></div>
+    <div class="tel-box"><span class="tel-lbl">Số mode lọt khe (N)</span><span class="tel-val" id="telModes">--</span></div>
+    <div class="tel-box"><span class="tel-lbl">Áp suất Casimir (SI)</span><span class="tel-val" id="telPress" style="color:#fb7185;">--</span></div>
+    <div class="tel-box"><span class="tel-lbl">Trạng thái áp lực</span><span class="tel-val" id="telState" style="color:#6ee7b7;">--</span></div>
+  </div>
+</div>
+
+<div class="bottom-right" id="statsBadge">WebGL | Hiệu Ứng Casimir | 60 FPS</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const glCanvas = document.getElementById('glCanvas');
+  const hudCanvas = document.getElementById('hudCanvas');
+  const hud = hudCanvas.getContext('2d');
+  const gl = glCanvas.getContext('webgl', { antialias: true, alpha: false });
+  if (!gl) { alert('WebGL không được hỗ trợ.'); return; }
+
+  // UI refs
+  const freeBtn = document.getElementById('freeBtn');
+  const narrowBtn = document.getElementById('narrowBtn');
+  const wideBtn = document.getElementById('wideBtn');
+  const playBtn = document.getElementById('playBtn');
+  const distSlider = document.getElementById('distSlider');
+  const ampSlider = document.getElementById('ampSlider');
+  const distVal = document.getElementById('distVal');
+  const ampVal = document.getElementById('ampVal');
+  const telDist = document.getElementById('telDist');
+  const telModes = document.getElementById('telModes');
+  const telPress = document.getElementById('telPress');
+  const telState = document.getElementById('telState');
+  const statsBadge = document.getElementById('statsBadge');
+
+  // Physical state: dMicron in [0.45 .. 3.40] um, world gap W_GAP = dMicron * 1.9
+  let dMicron = 1.65;
+  let gapVel = 0.0;
+  let freeMove = false;
+  let paused = false;
+  let simTime = 0;
+  let ampScale = 1.1;
+
+  // Camera orbit
+  let camYaw = 0.42;
+  let camPitch = 0.36;
+  let camDist = 14.5;
+  let dragActive = false;
+  let lastMouseX = 0, lastMouseY = 0;
+
+  let frameCount = 0, lastFpsTs = performance.now(), currentFps = 60;
+  let W = window.innerWidth, H = window.innerHeight;
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    glCanvas.width = Math.floor(W * dpr); glCanvas.height = Math.floor(H * dpr);
+    hudCanvas.width = Math.floor(W * dpr); hudCanvas.height = Math.floor(H * dpr);
+    hud.setTransform(dpr, 0, 0, dpr, 0, 0);
+    gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // --- WebGL Shaders ---
+  const vsSource = `
+    attribute vec3 aPos;
+    attribute vec4 aColor;
+    attribute float aSize;
+    uniform mat4 uMVP;
+    uniform float uPointScale;
+    varying vec4 vColor;
+    void main() {
+      vec4 clip = uMVP * vec4(aPos, 1.0);
+      gl_Position = clip;
+      float w = max(clip.w, 0.5);
+      gl_PointSize = clamp(aSize * uPointScale / w, 1.2, 18.0);
+      vColor = aColor;
+    }
+  `;
+  const fsSource = `
+    precision mediump float;
+    uniform float uIsPoint;
+    varying vec4 vColor;
+    void main() {
+      if (uIsPoint > 0.5) {
+        vec2 c = gl_PointCoord - vec2(0.5);
+        float r2 = dot(c, c);
+        if (r2 > 0.25) discard;
+        float glow = exp(-r2 * 10.5);
+        gl_FragColor = vec4(vColor.rgb, vColor.a * glow);
+      } else {
+        gl_FragColor = vColor;
+      }
+    }
+  `;
+  function compileShader(type, src) {
+    const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); return sh;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vsSource));
+  gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fsSource));
+  gl.linkProgram(prog); gl.useProgram(prog);
+
+  const locPos = gl.getAttribLocation(prog, 'aPos');
+  const locColor = gl.getAttribLocation(prog, 'aColor');
+  const locSize = gl.getAttribLocation(prog, 'aSize');
+  const locMVP = gl.getUniformLocation(prog, 'uMVP');
+  const locPointScale = gl.getUniformLocation(prog, 'uPointScale');
+  const locIsPoint = gl.getUniformLocation(prog, 'uIsPoint');
+  gl.enableVertexAttribArray(locPos);
+  gl.enableVertexAttribArray(locColor);
+  gl.enableVertexAttribArray(locSize);
+
+  const posBuf = gl.createBuffer(), colBuf = gl.createBuffer(), sizeBuf = gl.createBuffer();
+
+  // Matrix math
+  function matPerspective(fovRad, aspect, near, far) {
+    const f = 1.0 / Math.tan(fovRad * 0.5), nf = 1.0 / (near - far);
+    return new Float32Array([f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]);
+  }
+  function matLookAt(eye, center, up) {
+    let zx = eye[0]-center[0], zy = eye[1]-center[1], zz = eye[2]-center[2];
+    let len = Math.hypot(zx, zy, zz) || 1; zx /= len; zy /= len; zz /= len;
+    let xx = up[1]*zz - up[2]*zy, xy = up[2]*zx - up[0]*zz, xz = up[0]*zy - up[1]*zx;
+    len = Math.hypot(xx, xy, xz) || 1; xx /= len; xy /= len; xz /= len;
+    const yx = zy*xz - zz*xy, yy = zz*xx - zx*xz, yz = zx*xy - zy*xx;
+    return new Float32Array([
+      xx,yx,zx,0, xy,yy,zy,0, xz,yz,zz,0,
+      -(xx*eye[0]+xy*eye[1]+xz*eye[2]), -(yx*eye[0]+yy*eye[1]+yz*eye[2]), -(zx*eye[0]+zy*eye[1]+zz*eye[2]), 1
+    ]);
+  }
+  function matMul(a, b) {
+    const out = new Float32Array(16);
+    for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++)
+      out[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+    return out;
+  }
+  function getCameraMatrix() {
+    const ex = camDist * Math.cos(camPitch) * Math.sin(camYaw);
+    const ey = camDist * Math.sin(camPitch);
+    const ez = camDist * Math.cos(camPitch) * Math.cos(camYaw);
+    return matMul(matPerspective(42 * Math.PI / 180, W / Math.max(H, 1), 0.2, 120.0), matLookAt([ex, ey, ez], [0, -0.2, 0], [0, 1, 0]));
+  }
+  function projectToScreen(x, y, z, mvp) {
+    const cx = mvp[0]*x + mvp[4]*y + mvp[8]*z + mvp[12];
+    const cy = mvp[1]*x + mvp[5]*y + mvp[9]*z + mvp[13];
+    const cw = mvp[3]*x + mvp[7]*y + mvp[11]*z + mvp[15];
+    if (cw <= 0.1) return null;
+    return { x: (cx / cw * 0.5 + 0.5) * W, y: (0.5 - cy / cw * 0.5) * H };
+  }
+
+  // --- Zero-Point Ether Wave Modes & Exact Casimir Pressure ---
+  // Exact Casimir pressure: P_C = (pi^2 * hbar * c) / (240 * d^4) ~ 1.3001e-27 / d^4 Pa
+  function casimirPressureMpa(dUm) {
+    const dMeters = dUm * 1e-6;
+    const coeff = 1.3001e-27; // pi^2 * hbar * c / 240
+    return (coeff / Math.pow(dMeters, 4)) * 1000.0; // in milliPascals (mPa)
+  }
+
+  // Discrete standing wavelengths allowed between plates: lambda_n = 2d / n
+  // Physical cutoff lambda_min = 0.55 um (visual UV-optical ether mode cutoff)
+  const LAMBDA_CUTOFF = 0.55;
+  function countAllowedModes(dUm) {
+    return Math.max(0, Math.floor((2.0 * dUm) / LAMBDA_CUTOFF));
+  }
+
+  // Broadband exterior zero-point wave packets bouncing off outer faces of the mirrors
+  const N_PKTS = 160;
+  const pkts = [];
+  for (let i = 0; i < N_PKTS; i++) {
+    const side = i % 2 === 0 ? -1 : 1; // -1 = left exterior, +1 = right exterior
+    pkts.push({
+      side,
+      x: side * (2.5 + Math.random() * 4.5),
+      y: (Math.random() - 0.5) * 3.8,
+      z: (Math.random() - 0.5) * 4.2,
+      vx: -side * (2.6 + Math.random() * 2.4),
+      kFreq: 1.5 + Math.random() * 2.5
+    });
+  }
+
+  function stepPackets(dt, halfGapWorld) {
+    for (const pk of pkts) {
+      pk.x += pk.vx * dt;
+      if (pk.side < 0) {
+        if (pk.x >= -halfGapWorld - 0.08) {
+          pk.x = -halfGapWorld - 0.08;
+          pk.vx = -Math.abs(pk.vx); // Bounces outward after transferring momentum inward!
+        } else if (pk.x < -7.2) {
+          pk.x = -7.2;
+          pk.vx = Math.abs(pk.vx);
+          pk.y = (Math.random() - 0.5) * 3.8;
+          pk.z = (Math.random() - 0.5) * 4.2;
+        }
+      } else {
+        if (pk.x <= halfGapWorld + 0.08) {
+          pk.x = halfGapWorld + 0.08;
+          pk.vx = Math.abs(pk.vx);
+        } else if (pk.x > 7.2) {
+          pk.x = 7.2;
+          pk.vx = -Math.abs(pk.vx);
+          pk.y = (Math.random() - 0.5) * 3.8;
+          pk.z = (Math.random() - 0.5) * 4.2;
+        }
+      }
+    }
+  }
+
+  // Dynamic WebGL buffers
+  const MAX_VERTS = 18000;
+  const posArr = new Float32Array(MAX_VERTS * 3);
+  const colArr = new Float32Array(MAX_VERTS * 4);
+  const sizeArr = new Float32Array(MAX_VERTS);
+  function pushVert(idx, x, y, z, r, g, b, a, sz) {
+    posArr[idx*3]=x; posArr[idx*3+1]=y; posArr[idx*3+2]=z;
+    colArr[idx*4]=r; colArr[idx*4+1]=g; colArr[idx*4+2]=b; colArr[idx*4+3]=a;
+    sizeArr[idx]=sz;
+  }
+  function flushDraw(count, drawMode, pointScale, isPoint) {
+    if (count <= 0) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, posArr.subarray(0, count * 3), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, colBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, colArr.subarray(0, count * 4), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locColor, 4, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, sizeBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, sizeArr.subarray(0, count), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locSize, 1, gl.FLOAT, false, 0, 0);
+    gl.uniform1f(locPointScale, pointScale);
+    gl.uniform1f(locIsPoint, isPoint ? 1.0 : 0.0);
+    gl.drawArrays(drawMode, 0, count);
+  }
+
+  function drawScene(mvp) {
+    gl.uniformMatrix4fv(locMVP, false, mvp);
+    const gapWorld = dMicron * 1.9;
+    const halfG = gapWorld * 0.5;
+    const nModes = countAllowedModes(dMicron);
+
+    // 1. TRIANGLES: Translucent Metallic/Crystal Parallel Mirror Plates at x = ±halfG
+    let v = 0;
+    const ph = 2.45, pz = 2.55;
+    for (const sx of [-halfG, halfG]) {
+      const c = [0.68, 0.86, 1.0, 0.16];
+      pushVert(v++, sx, -ph, -pz, ...c, 1); pushVert(v++, sx,  ph, -pz, ...c, 1); pushVert(v++, sx,  ph,  pz, ...c, 1);
+      pushVert(v++, sx, -ph, -pz, ...c, 1); pushVert(v++, sx,  ph,  pz, ...c, 1); pushVert(v++, sx, -ph,  pz, ...c, 1);
+    }
+    flushDraw(v, gl.TRIANGLES, 1.0, false);
+
+    // 2. LINES: Plate wireframes, 3D Exterior Broadband Waves, Interior Discrete Standing Waves, Force Arrows
+    v = 0;
+    for (const sx of [-halfG, halfG]) {
+      const fC = [0.75, 0.92, 1.0, 0.72];
+      pushVert(v++, sx,-ph,-pz,...fC,1); pushVert(v++, sx, ph,-pz,...fC,1);
+      pushVert(v++, sx, ph,-pz,...fC,1); pushVert(v++, sx, ph, pz,...fC,1);
+      pushVert(v++, sx, ph, pz,...fC,1); pushVert(v++, sx,-ph, pz,...fC,1);
+      pushVert(v++, sx,-ph, pz,...fC,1); pushVert(v++, sx,-ph,-pz,...fC,1);
+    }
+
+    // Interior Cavity Discrete Standing Wave Ribbons (y = -0.8, 0.0, +0.8)
+    if (nModes > 0) {
+      const maxDraw = Math.min(nModes, 6);
+      const cavSegs = 48;
+      for (let m = 1; m <= maxDraw; m++) {
+        const yOff = ((m - 1) - (maxDraw - 1) * 0.5) * 0.55;
+        const ampM = (0.36 / Math.sqrt(m)) * ampScale;
+        const col = m % 2 === 1 ? [1.0, 0.76, 0.28] : [0.45, 0.96, 0.78];
+        let px0 = 0, py0 = 0;
+        for (let k = 0; k <= cavSegs; k++) {
+          const u = k / cavSegs;
+          const x = -halfG + u * gapWorld;
+          const y = yOff + ampM * Math.sin(m * Math.PI * u) * Math.cos(m * 3.8 * simTime);
+          if (k > 0) {
+            pushVert(v++, px0, py0, 0, col[0], col[1], col[2], 0.88, 1);
+            pushVert(v++, x,   y,   0, col[0], col[1], col[2], 0.88, 1);
+          }
+          px0 = x; py0 = y;
+        }
+      }
+    }
+
+    // Exterior Multi-Frequency Zero-Point Waves pushing on both outer mirror faces
+    const extWaves = [
+      { k: 3.1, w: 6.2, amp: 0.34, y: -0.9, z: -0.7, c: [0.22, 0.85, 1.0] },
+      { k: 4.7, w: 8.8, amp: 0.28, y:  0.0, z:  0.0, c: [0.40, 0.95, 0.95] },
+      { k: 6.5, w: 11.4, amp: 0.24, y: 0.9, z:  0.7, c: [0.68, 0.62, 1.0] }
+    ];
+    for (const side of [-1, 1]) {
+      for (const ew of extWaves) {
+        const segs = 48;
+        let px0 = 0, py0 = 0;
+        for (let k = 0; k <= segs; k++) {
+          const distOut = (k / segs) * 5.2;
+          const x = side * (halfG + distOut);
+          // Incident + reflected standing wave near mirror outer surface
+          const y = ew.y + ew.amp * ampScale * (
+            Math.sin(ew.k * distOut + ew.w * simTime) +
+            0.75 * Math.sin(ew.k * distOut - ew.w * simTime)
+          ) * 0.65;
+          if (k > 0) {
+            pushVert(v++, px0, py0, ew.z, ew.c[0], ew.c[1], ew.c[2], 0.78, 1);
+            pushVert(v++, x,   y,   ew.z, ew.c[0], ew.c[1], ew.c[2], 0.78, 1);
+          }
+          px0 = x; py0 = y;
+        }
+      }
+    }
+
+    // Force Vectors on Mirror Plates: Big Outer Inward Push vs Weak Inner Outward Push
+    const fNetRatio = Math.min(2.6, 1.15 / Math.pow(dMicron, 1.1));
+    const arrOuterLen = 1.65;
+    const arrInnerLen = Math.min(1.35, 0.25 + 0.14 * nModes);
+    for (const side of [-1, 1]) {
+      // Strong inward exterior radiation pressure arrow (Red-Gold)
+      const ox0 = side * (halfG + 0.25 + arrOuterLen), ox1 = side * (halfG + 0.25);
+      pushVert(v++, ox0, 1.75, 0, 1.0, 0.35, 0.45, 0.95, 1);
+      pushVert(v++, ox1, 1.75, 0, 1.0, 0.55, 0.35, 0.95, 1);
+      // Arrowhead
+      pushVert(v++, ox1, 1.75, 0, 1.0, 0.55, 0.35, 0.95, 1);
+      pushVert(v++, ox1 + side * 0.28, 1.93, 0, 1.0, 0.55, 0.35, 0.95, 1);
+      pushVert(v++, ox1, 1.75, 0, 1.0, 0.55, 0.35, 0.95, 1);
+      pushVert(v++, ox1 + side * 0.28, 1.57, 0, 1.0, 0.55, 0.35, 0.95, 1);
+
+      // Weak outward interior pressure arrow (Amber)
+      if (nModes > 0) {
+        const ix0 = side * Math.max(0.05, halfG - arrInnerLen), ix1 = side * (halfG - 0.08);
+        pushVert(v++, ix0, 1.75, 0, 0.45, 0.92, 1.0, 0.75, 1);
+        pushVert(v++, ix1, 1.75, 0, 0.45, 0.92, 1.0, 0.75, 1);
+      }
+    }
+
+    flushDraw(v, gl.LINES, 1.0, false);
+
+    // 3. POINTS: Volumetric Wave Energy Sea Floor + Bouncing Zero-Point Wave Packets
+    v = 0;
+    const GNX = 88, GNZ = 42;
+    const spanX = 13.6, spanZ = 5.4;
+    for (let iz = 0; iz < GNZ; iz++) {
+      const z = (iz / (GNZ - 1) - 0.5) * spanZ;
+      for (let ix = 0; ix < GNX; ix++) {
+        const x = (ix / (GNX - 1) - 0.5) * spanX;
+        const absX = Math.abs(x);
+        let energyY = 0;
+        let inCavity = absX < halfG;
+        if (inCavity) {
+          // Only discrete allowed standing modes!
+          const u = (x + halfG) / gapWorld;
+          const cap = Math.min(nModes, 6);
+          for (let m = 1; m <= cap; m++) {
+            energyY += (0.28 / Math.sqrt(m)) * Math.sin(m * Math.PI * u) * Math.cos(m * 3.8 * simTime - z * 0.4);
+          }
+          energyY *= ampScale;
+          const absE = Math.min(1.0, Math.abs(energyY));
+          pushVert(v++, x, -2.55 + energyY, z, 0.12 + 0.72 * absE, 0.26 + 0.55 * absE, 0.58 + 0.38 * absE, 0.24 + 0.62 * absE, 2.5 + 2.4 * absE);
+        } else {
+          // Continuous broadband sea outside mirrors!
+          const distOut = absX - halfG;
+          energyY = ampScale * 0.34 * (
+            Math.sin(3.4 * distOut - 6.0 * simTime + z * 0.8) +
+            0.75 * Math.sin(5.2 * distOut + 8.5 * simTime - z * 1.1) +
+            0.55 * Math.cos(7.1 * distOut - 11.2 * simTime + z * 0.5)
+          );
+          const absE = Math.min(1.1, Math.abs(energyY));
+          pushVert(v++, x, -2.55 + energyY, z, 0.16 + 0.55 * absE, 0.58 + 0.40 * absE, 0.92 + 0.08 * absE, 0.32 + 0.62 * absE, 2.8 + 2.8 * absE);
+        }
+      }
+    }
+
+    // Bombarding exterior packets
+    for (const pk of pkts) {
+      pushVert(v++, pk.x, pk.y, pk.z, 0.35, 0.90, 1.0, 0.78, 4.8);
+    }
+
+    flushDraw(v, gl.POINTS, 34.0, true);
+  }
+
+  // --- HUD Labels & Casimir 1/d^4 Pressure Curve ---
+  function drawHudAndCharts(mvp) {
+    hud.clearRect(0, 0, W, H);
+    const gapWorld = dMicron * 1.9;
+    const halfG = gapWorld * 0.5;
+    const nModes = countAllowedModes(dMicron);
+    const pMpa = casimirPressureMpa(dMicron);
+
+    telDist.textContent = `${dMicron.toFixed(2)} µm`;
+    telModes.textContent = `${nModes} mode${nModes === 0 ? ' (Triệt tiêu!)' : ''}`;
+    telPress.textContent = pMpa >= 10 ? `-${pMpa.toFixed(1)} mPa` : `-${pMpa.toFixed(2)} mPa`;
+    if (dMicron < 0.85) {
+      telState.textContent = 'Lực ép cực mạnh (1/d⁴)!';
+      telState.style.color = '#fb7185';
+    } else if (dMicron < 1.8) {
+      telState.textContent = 'P_ngoài > P_trong (Hút)';
+      telState.style.color = '#fde68a';
+    } else {
+      telState.textContent = 'Khe rộng (Lực yếu dần)';
+      telState.style.color = '#6ee7b7';
+    }
+
+    // Labels for Force & Cavity
+    hud.font = '600 11.5px "Segoe UI", system-ui, sans-serif';
+    const pOutL = projectToScreen(-halfG - 1.3, 2.15, 0, mvp);
+    if (pOutL) {
+      hud.fillStyle = 'rgba(5,10,24,0.78)';
+      hud.fillRect(pOutL.x - 58, pOutL.y - 16, 122, 18);
+      hud.fillStyle = '#fb7185';
+      hud.fillText('P_ngoài đẩy vào →', pOutL.x - 52, pOutL.y - 3);
+    }
+    const pIn = projectToScreen(0, 2.55, 0, mvp);
+    if (pIn) {
+      hud.fillStyle = 'rgba(5,10,24,0.8)';
+      const txt = `Khe d = ${dMicron.toFixed(2)} µm (${nModes} mode)`;
+      const tw = hud.measureText(txt).width + 14;
+      hud.fillRect(pIn.x - tw * 0.5, pIn.y - 17, tw, 20);
+      hud.fillStyle = '#fde68a';
+      hud.fillText(txt, pIn.x - tw * 0.5 + 7, pIn.y - 3);
+    }
+
+    // Bottom-right Casimir 1/d^4 Pressure Graph
+    const bw = 325, bh = 172;
+    const bx = W - bw - 10, by = H - bh - 44;
+    hud.fillStyle = 'rgba(5, 10, 24, 0.88)';
+    hud.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+    hud.lineWidth = 1;
+    hud.beginPath();
+    hud.roundRect(bx, by, bw, bh, 9);
+    hud.fill();
+    hud.stroke();
+
+    hud.fillStyle = '#e2e8f0';
+    hud.font = '700 11px "Segoe UI", system-ui, sans-serif';
+    hud.fillText('Đường Cong Lực Hút Casimir |P(d)| ∝ 1 / d⁴', bx + 12, by + 18);
+
+    const px0 = bx + 42, py0 = by + bh - 26;
+    const pw = bw - 56, ph = bh - 54;
+    hud.strokeStyle = 'rgba(148,163,184,0.35)';
+    hud.beginPath();
+    hud.moveTo(px0, by + 28); hud.lineTo(px0, py0); hud.lineTo(px0 + pw, py0);
+    hud.stroke();
+
+    hud.font = '600 9.5px Consolas, monospace';
+    hud.fillStyle = '#94a3b8';
+    hud.fillText('25 mPa', bx + 4, by + 35);
+    hud.fillText('0', bx + 26, py0 + 3);
+    hud.fillText('0.5', px0 - 6, py0 + 13);
+    hud.fillText('1.5', px0 + (1.0 / 3.0) * pw - 8, py0 + 13);
+    hud.fillText('3.4 µm', px0 + pw - 28, py0 + 13);
+
+    // Plot 1/d^4 curve clipped to 25 mPa
+    const yMax = 25.0;
+    hud.strokeStyle = '#fb7185';
+    hud.lineWidth = 2.1;
+    hud.beginPath();
+    for (let i = 0; i <= 50; i++) {
+      const d = 0.45 + (i / 50) * (3.40 - 0.45);
+      const pVal = Math.min(yMax, casimirPressureMpa(d));
+      const px = px0 + ((d - 0.45) / (3.40 - 0.45)) * pw;
+      const py = py0 - (pVal / yMax) * ph;
+      if (i === 0) hud.moveTo(px, py); else hud.lineTo(px, py);
+    }
+    hud.stroke();
+
+    // Current marker dot
+    const curX = px0 + ((dMicron - 0.45) / (3.40 - 0.45)) * pw;
+    const curY = py0 - (Math.min(yMax, pMpa) / yMax) * ph;
+    hud.fillStyle = '#fde047';
+    hud.beginPath();
+    hud.arc(curX, curY, 5, 0, Math.PI * 2);
+    hud.fill();
+  }
+
+  // --- Events ---
+  glCanvas.addEventListener('pointerdown', (e) => {
+    dragActive = true; lastMouseX = e.clientX; lastMouseY = e.clientY;
+    glCanvas.setPointerCapture(e.pointerId);
+  });
+  glCanvas.addEventListener('pointermove', (e) => {
+    if (!dragActive) return;
+    camYaw -= (e.clientX - lastMouseX) * 0.0065;
+    camPitch = Math.max(-0.2, Math.min(1.38, camPitch + (e.clientY - lastMouseY) * 0.0065));
+    lastMouseX = e.clientX; lastMouseY = e.clientY;
+  });
+  glCanvas.addEventListener('pointerup', () => { dragActive = false; });
+  glCanvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    camDist = Math.max(7.5, Math.min(26.0, camDist + e.deltaY * 0.01));
+  }, { passive: false });
+
+  function setGap(d) {
+    dMicron = Math.max(0.45, Math.min(3.40, d));
+    distSlider.value = dMicron.toFixed(2);
+    distVal.textContent = dMicron.toFixed(2) + ' µm';
+  }
+
+  freeBtn.addEventListener('click', () => {
+    freeMove = !freeMove;
+    gapVel = 0.0;
+    if (freeMove && dMicron < 0.70) setGap(1.75);
+    freeBtn.classList.toggle('active', freeMove);
+  });
+  narrowBtn.addEventListener('click', () => {
+    freeMove = false; freeBtn.classList.remove('active'); gapVel = 0;
+    setGap(0.55);
+  });
+  wideBtn.addEventListener('click', () => {
+    freeMove = false; freeBtn.classList.remove('active'); gapVel = 0;
+    setGap(2.80);
+  });
+  playBtn.addEventListener('click', () => {
+    paused = !paused;
+    playBtn.textContent = paused ? 'Tiếp Tục' : 'Tạm Dừng';
+    playBtn.classList.toggle('active', paused);
+  });
+  distSlider.addEventListener('input', () => {
+    freeMove = false; freeBtn.classList.remove('active'); gapVel = 0;
+    setGap(parseFloat(distSlider.value));
+  });
+  ampSlider.addEventListener('input', () => {
+    ampScale = parseFloat(ampSlider.value); ampVal.textContent = ampScale.toFixed(1) + 'x';
+  });
+
+  // --- Loop ---
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.disable(gl.DEPTH_TEST);
+
+  let lastTs = performance.now();
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.max(0.0, Math.min(0.035, (now - lastTs) / 1000));
+    lastTs = now;
+
+    if (!paused) {
+      simTime += dt;
+      if (freeMove) {
+        // Casimir attraction a ~ 1/d^4 accelerates plates together until contact limit 0.45 um!
+        const accel = -4.5 * ampScale / Math.pow(dMicron, 4.0);
+        gapVel += accel * dt;
+        const nextD = dMicron + gapVel * dt;
+        if (nextD <= 0.45) {
+          setGap(0.45);
+          gapVel = 0;
+        } else {
+          setGap(nextD);
+        }
+      }
+      stepPackets(dt, (dMicron * 1.9) * 0.5);
+    }
+
+    gl.clearColor(0.008, 0.018, 0.050, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    const mvp = getCameraMatrix();
+    drawScene(mvp);
+    drawHudAndCharts(mvp);
+
+    frameCount++;
+    if (now - lastFpsTs >= 500) {
+      currentFps = Math.round((frameCount * 1000) / (now - lastFpsTs));
+      frameCount = 0; lastFpsTs = now;
+      statsBadge.textContent = `WebGL | Casimir d=${dMicron.toFixed(2)}µm (${countAllowedModes(dMicron)} modes) | ${currentFps} FPS`;
+    }
+  }
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

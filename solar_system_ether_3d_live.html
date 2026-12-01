@@ -1,0 +1,472 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>3D Solar System in the Tesla Ether Medium (60 FPS)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #050811;
+    color: #e6edf3;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 14px;
+    background: rgba(11, 17, 30, 0.96);
+    border-bottom: 1px solid #1e2d48;
+    z-index: 10;
+  }
+  .title-block h1 {
+    font-size: 14.5px;
+    font-weight: 650;
+    color: #fde047;
+  }
+  .title-block p {
+    font-size: 11px;
+    color: #94a3b8;
+    margin-top: 2px;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+  }
+  button {
+    background: #152136;
+    color: #e2e8f0;
+    border: 1px solid #2b3f63;
+    border-radius: 6px;
+    padding: 5px 10px;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  button:hover { background: #1e3050; border-color: #38bdf8; }
+  button.active {
+    background: #0ea5e9;
+    color: #03121e;
+    border-color: #7dd3fc;
+    font-weight: 600;
+  }
+  .slider-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    color: #cbd5e1;
+    background: #0f1829;
+    border: 1px solid #243656;
+    border-radius: 6px;
+    padding: 4px 9px;
+  }
+  input[type="range"] { width: 92px; accent-color: #fde047; }
+  #stage {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    cursor: grab;
+  }
+  #stage:active { cursor: grabbing; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .hud-left {
+    position: absolute;
+    left: 14px;
+    bottom: 14px;
+    background: rgba(8, 13, 24, 0.86);
+    border: 1px solid #233452;
+    border-radius: 8px;
+    padding: 9px 12px;
+    font-size: 11.5px;
+    line-height: 1.48;
+    max-width: 440px;
+    pointer-events: none;
+  }
+  .hud-left strong { color: #fde047; }
+  .hud-right {
+    position: absolute;
+    right: 14px;
+    bottom: 14px;
+    background: rgba(8, 13, 24, 0.86);
+    border: 1px solid #233452;
+    border-radius: 8px;
+    padding: 7px 11px;
+    font-size: 11.5px;
+    font-family: Consolas, monospace;
+    color: #86efac;
+    text-align: right;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="title-block">
+    <h1>3D Solar System in the Fluid-Elastic Ether Medium (No Curved Spacetime / No Relativity)</h1>
+    <p>Lagally Ether Sink Attraction F = &rho;<sub>a0</sub>Q<sub>p</sub>v<sub>&odot;</sub> = &minus;GM<sub>&odot;</sub>m<sub>p</sub>/r&sup2; r&#770; &middot; Drag to orbit 3D &middot; Scroll to zoom</p>
+  </div>
+  <div class="controls">
+    <button id="scaleBtn" class="active">Compressed 3D Scale</button>
+    <button id="sinkBtn" class="active">Ether Sink Flow</button>
+    <button id="funnelBtn" class="active">Pressure Grid</button>
+    <button id="waveBtn" class="active">Tesla S-Waves</button>
+    <button id="playBtn">Pause</button>
+    <button id="resetBtn">Reset View</button>
+    <div class="slider-wrap">
+      <span>Time</span>
+      <input id="speedSlider" type="range" min="0.05" max="3.0" step="0.05" value="0.45" />
+      <span id="speedVal">0.45 yr/s</span>
+    </div>
+  </div>
+</header>
+
+<div id="stage">
+  <canvas id="canvas"></canvas>
+  <div class="hud-left">
+    <strong>Sun = Isotropic Ether Sink (Q<sub>&odot;</sub>):</strong> Incompressible ether streams radially inward
+    (red tracers, v<sub>&odot;</sub> &prop; 1/r&sup2;) creating a hydrostatic Bernoulli pressure-depression funnel
+    beneath the ecliptic (blue grid) and Tesla longitudinal waves <i>S</i>. All 8 planets follow exact 3D Euclidean Keplerian orbits.
+  </div>
+  <div class="hud-right" id="statsBadge">t = 0.00 yr | 60 FPS</div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById("canvas");
+  const ctx = canvas.getContext("2d");
+  const statsBadge = document.getElementById("statsBadge");
+  const scaleBtn = document.getElementById("scaleBtn");
+  const sinkBtn = document.getElementById("sinkBtn");
+  const funnelBtn = document.getElementById("funnelBtn");
+  const waveBtn = document.getElementById("waveBtn");
+  const playBtn = document.getElementById("playBtn");
+  const resetBtn = document.getElementById("resetBtn");
+  const speedSlider = document.getElementById("speedSlider");
+  const speedVal = document.getElementById("speedVal");
+
+  let width = 1280, height = 720, dpr = 1;
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = canvas.parentElement.clientWidth;
+    height = canvas.parentElement.clientHeight;
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  let yaw = 0.55, pitch = 0.46, camDist = 28.0;
+  let dragging = false, lastX = 0, lastY = 0;
+  let paused = false, yrPerSec = 0.45, simYr = 0.0;
+  let compressedScale = true, showSink = true, showFunnel = true, showWaves = true;
+
+  canvas.addEventListener("pointerdown", (e) => {
+    dragging = true; lastX = e.clientX; lastY = e.clientY;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    yaw += (e.clientX - lastX) * 0.007;
+    pitch = Math.max(-1.45, Math.min(1.45, pitch + (e.clientY - lastY) * 0.007));
+    lastX = e.clientX; lastY = e.clientY;
+  });
+  canvas.addEventListener("pointerup", () => { dragging = false; });
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    camDist = Math.max(6.0, Math.min(85.0, camDist + e.deltaY * 0.02));
+  }, { passive: false });
+
+  function toggleBtn(btn, getter, setter) {
+    btn.addEventListener("click", () => {
+      const nv = !getter();
+      setter(nv);
+      btn.classList.toggle("active", nv);
+    });
+  }
+  toggleBtn(scaleBtn, () => compressedScale, (v) => { compressedScale = v; scaleBtn.textContent = v ? "Compressed 3D Scale" : "True AU Scale"; });
+  toggleBtn(sinkBtn, () => showSink, (v) => { showSink = v; });
+  toggleBtn(funnelBtn, () => showFunnel, (v) => { showFunnel = v; });
+  toggleBtn(waveBtn, () => showWaves, (v) => { showWaves = v; });
+
+  playBtn.addEventListener("click", () => { paused = !paused; playBtn.textContent = paused ? "Play" : "Pause"; });
+  resetBtn.addEventListener("click", () => { yaw = 0.55; pitch = 0.46; camDist = 28.0; });
+  speedSlider.addEventListener("input", () => {
+    yrPerSec = parseFloat(speedSlider.value);
+    speedVal.textContent = yrPerSec.toFixed(2) + " yr/s";
+  });
+
+  // Real Solar System parameters (name, a_AU, ecc, inc_deg, color, visualSize, initialMeanAnomaly)
+  const planets = [
+    { name: "Mercury", a: 0.3871, e: 0.2056, inc: 7.00, col: "#cbd5e1", sz: 3.3, m0: 0.4 },
+    { name: "Venus",   a: 0.7233, e: 0.0068, inc: 3.39, col: "#f5c26b", sz: 4.5, m0: 1.8 },
+    { name: "Earth",   a: 1.0000, e: 0.0167, inc: 0.00, col: "#38bdf8", sz: 4.8, m0: 3.2 },
+    { name: "Mars",    a: 1.5237, e: 0.0934, inc: 1.85, col: "#f87171", sz: 3.9, m0: 5.0 },
+    { name: "Jupiter", a: 5.2034, e: 0.0489, inc: 1.30, col: "#fbbf24", sz: 9.2, m0: 0.9 },
+    { name: "Saturn",  a: 9.5371, e: 0.0565, inc: 2.49, col: "#fde68a", sz: 7.8, m0: 2.7, ring: true },
+    { name: "Uranus",  a: 19.191, e: 0.0457, inc: 0.77, col: "#67e8f9", sz: 6.2, m0: 4.4 },
+    { name: "Neptune", a: 30.069, e: 0.0113, inc: 1.77, col: "#60a5fa", sz: 6.0, m0: 5.7 },
+  ];
+
+  // Solve Kepler's equation M = E - e*sin(E) in flat Euclidean mechanics
+  function solveKepler(M, e) {
+    let E = M;
+    for (let i = 0; i < 6; i++) {
+      E -= (E - e * Math.sin(E) - M) / (1 - e * Math.cos(E));
+    }
+    return E;
+  }
+
+  function mapRadial(rAU) {
+    // Compressed scale lets Mercury (0.39 AU) and Neptune (30.1 AU) fit clearly together
+    return compressedScale ? 2.85 * Math.pow(rAU, 0.47) : rAU * 0.48;
+  }
+
+  function planetPos3D(pl, tYr) {
+    const T = Math.pow(pl.a, 1.5);
+    const M = (pl.m0 + (2 * Math.PI * tYr) / T) % (2 * Math.PI);
+    const E = solveKepler(M, pl.e);
+    const xOrb = pl.a * (Math.cos(E) - pl.e);
+    const yOrb = pl.a * Math.sqrt(1 - pl.e * pl.e) * Math.sin(E);
+    const incRad = (pl.inc * Math.PI) / 180.0;
+    const x = xOrb;
+    const y = yOrb * Math.cos(incRad);
+    const z = yOrb * Math.sin(incRad);
+    const rTrue = Math.hypot(x, y, z);
+    const rVis = mapRadial(rTrue);
+    const fac = rVis / rTrue;
+    return [x * fac, y * fac, z * fac, rTrue];
+  }
+
+  // Precompute 3D Asteroid Belt points (2.2 - 3.2 AU)
+  const asteroids = [];
+  for (let i = 0; i < 240; i++) {
+    const a = 2.2 + Math.random() * 1.05;
+    const ang = Math.random() * 2 * Math.PI;
+    const z = (Math.random() - 0.5) * 0.18 * a;
+    asteroids.push({ a, ang, z, speed: 2 * Math.PI / Math.pow(a, 1.5) });
+  }
+
+  // Precompute 3D Ether Sink Particles flowing inward from deep space to Sun
+  const sinkParticles = [];
+  for (let i = 0; i < 360; i++) {
+    const u = Math.random() * 2 - 1;
+    const th = Math.random() * 2 * Math.PI;
+    const sq = Math.sqrt(1 - u * u);
+    sinkParticles.push({
+      dir: [sq * Math.cos(th), sq * Math.sin(th), u * 0.65],
+      r: 1.0 + Math.random() * 14.5
+    });
+  }
+
+  function project(x, y, z) {
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const rx = x * cy - y * sy;
+    const ry = x * sy + y * cy;
+    const rz = z;
+    const py = ry * cp - rz * sp;
+    const pz = ry * sp + rz * cp;
+    const depth = camDist - py;
+    if (depth < 0.8) return null;
+    const scale = (Math.min(width, height) * 1.15) / depth;
+    return { sx: width * 0.5 + rx * scale, sy: height * 0.50 - pz * scale, depth, scale };
+  }
+
+  function drawPressureFunnel(t) {
+    const rings = 9, segs = 40;
+    const maxR = 14.5;
+    ctx.lineWidth = 0.85;
+    for (let ir = 1; ir <= rings; ir++) {
+      const r = (maxR * ir) / rings;
+      const zDrop = -1.6 - 3.2 / (r + 0.75);
+      ctx.strokeStyle = `rgba(56, 189, 248, ${(0.10 + 0.18 * (1 - ir / rings)).toFixed(2)})`;
+      ctx.beginPath();
+      for (let is = 0; is <= segs; is++) {
+        const ang = (2 * Math.PI * is) / segs;
+        const p = project(r * Math.cos(ang), r * Math.sin(ang), zDrop);
+        if (!p) continue;
+        if (is === 0) ctx.moveTo(p.sx, p.sy);
+        else ctx.lineTo(p.sx, p.sy);
+      }
+      ctx.stroke();
+    }
+    for (let is = 0; is < 16; is++) {
+      const ang = (2 * Math.PI * is) / 16;
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.14)";
+      ctx.beginPath();
+      let started = false;
+      for (let ir = 1; ir <= 18; ir++) {
+        const r = (maxR * ir) / 18;
+        const zDrop = -1.6 - 3.2 / (r + 0.75);
+        const p = project(r * Math.cos(ang), r * Math.sin(ang), zDrop);
+        if (!p) continue;
+        if (!started) { ctx.moveTo(p.sx, p.sy); started = true; }
+        else ctx.lineTo(p.sx, p.sy);
+      }
+      ctx.stroke();
+    }
+  }
+
+  function drawTeslaWaveShells(t) {
+    const segs = 48;
+    for (let w = 0; w < 3; w++) {
+      const r = ((t * 5.2 + w * 4.8) % 14.4) + 0.8;
+      const alpha = Math.max(0.03, 0.34 * (1 - r / 15.2));
+      ctx.strokeStyle = `rgba(250, 204, 21, ${alpha.toFixed(3)})`;
+      ctx.lineWidth = 1.3;
+      ctx.beginPath();
+      for (let i = 0; i <= segs; i++) {
+        const ang = (2 * Math.PI * i) / segs;
+        const p = project(r * Math.cos(ang), r * Math.sin(ang), 0);
+        if (!p) continue;
+        if (i === 0) ctx.moveTo(p.sx, p.sy);
+        else ctx.lineTo(p.sx, p.sy);
+      }
+      ctx.stroke();
+    }
+  }
+
+  let lastTs = performance.now(), fpsCount = 0, fpsTimer = 0, fpsDisplay = 60;
+
+  function frame(now) {
+    const rawDt = Math.min(0.05, (now - lastTs) * 0.001);
+    lastTs = now;
+    const dtYr = paused ? 0.0 : rawDt * yrPerSec;
+    simYr += dtYr;
+
+    fpsCount++;
+    fpsTimer += rawDt;
+    if (fpsTimer >= 0.35) {
+      fpsDisplay = Math.round(fpsCount / fpsTimer);
+      fpsCount = 0;
+      fpsTimer = 0;
+    }
+    statsBadge.textContent = `t = ${simYr.toFixed(2)} yr | ${fpsDisplay} FPS`;
+
+    ctx.fillStyle = "#050811";
+    ctx.fillRect(0, 0, width, height);
+
+    if (showFunnel) drawPressureFunnel(simYr);
+    if (showWaves) drawTeslaWaveShells(now * 0.001);
+
+    // Draw planet orbit ellipses
+    for (const pl of planets) {
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.25)";
+      ctx.lineWidth = 1.0;
+      ctx.beginPath();
+      const segs = 72;
+      let started = false;
+      for (let i = 0; i <= segs; i++) {
+        const E = (2 * Math.PI * i) / segs;
+        const xOrb = pl.a * (Math.cos(E) - pl.e);
+        const yOrb = pl.a * Math.sqrt(1 - pl.e * pl.e) * Math.sin(E);
+        const incRad = (pl.inc * Math.PI) / 180.0;
+        const x = xOrb, y = yOrb * Math.cos(incRad), z = yOrb * Math.sin(incRad);
+        const rTrue = Math.hypot(x, y, z);
+        const fac = mapRadial(rTrue) / rTrue;
+        const p = project(x * fac, y * fac, z * fac);
+        if (!p) continue;
+        if (!started) { ctx.moveTo(p.sx, p.sy); started = true; }
+        else ctx.lineTo(p.sx, p.sy);
+      }
+      ctx.stroke();
+    }
+
+    // Collect depth-sorted 3D objects: Sun, 8 planets, asteroids, sink particles
+    const drawItems = [];
+
+    // Asteroids
+    for (const ast of asteroids) {
+      const ang = ast.ang + simYr * ast.speed;
+      const rVis = mapRadial(ast.a);
+      const p = project(rVis * Math.cos(ang), rVis * Math.sin(ang), ast.z * (rVis / ast.a));
+      if (p) drawItems.push({ type: "ast", p });
+    }
+
+    // Ether sink particles accelerating inward v ~ 1/r^2
+    if (showSink) {
+      const dtFlow = paused ? 0.0 : rawDt * (0.6 + yrPerSec * 0.7);
+      for (const sp of sinkParticles) {
+        sp.r -= dtFlow * (9.5 / (sp.r * sp.r + 0.6) + 0.55);
+        if (sp.r < 0.85) sp.r = 14.5 + Math.random() * 1.5;
+        const p = project(sp.dir[0] * sp.r, sp.dir[1] * sp.r, sp.dir[2] * sp.r);
+        if (p) drawItems.push({ type: "sink", p, rVal: sp.r });
+      }
+    }
+
+    // Sun
+    const sunP = project(0, 0, 0);
+    if (sunP) drawItems.push({ type: "sun", p: sunP, r: Math.max(9, 0.75 * sunP.scale) });
+
+    // Planets
+    for (const pl of planets) {
+      const [px, py, pz] = planetPos3D(pl, simYr);
+      const pp = project(px, py, pz);
+      if (pp) {
+        drawItems.push({
+          type: "planet",
+          p: pp,
+          pl,
+          r: Math.max(2.6, pl.sz * (pp.scale / 45.0))
+        });
+      }
+    }
+
+    drawItems.sort((a, b) => b.p.depth - a.p.depth);
+
+    for (const item of drawItems) {
+      if (item.type === "ast") {
+        ctx.fillStyle = "rgba(148, 163, 184, 0.45)";
+        ctx.fillRect(item.p.sx, item.p.sy, 1.5, 1.5);
+      } else if (item.type === "sink") {
+        const a = Math.min(0.88, 0.22 + 1.8 / item.rVal);
+        ctx.fillStyle = `rgba(248, 113, 113, ${a.toFixed(2)})`;
+        ctx.beginPath();
+        ctx.arc(item.p.sx, item.p.sy, Math.max(1.2, 0.075 * item.p.scale), 0, 2 * Math.PI);
+        ctx.fill();
+      } else if (item.type === "sun") {
+        const g = ctx.createRadialGradient(item.p.sx, item.p.sy, 1, item.p.sx, item.p.sy, item.r * 2.1);
+        g.addColorStop(0, "#fef9c3");
+        g.addColorStop(0.42, "#facc15");
+        g.addColorStop(1, "rgba(234, 88, 12, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(item.p.sx, item.p.sy, item.r * 2.1, 0, 2 * Math.PI);
+        ctx.fill();
+      } else if (item.type === "planet") {
+        const { pl, p, r } = item;
+        if (pl.ring) {
+          ctx.strokeStyle = "rgba(253, 230, 138, 0.65)";
+          ctx.lineWidth = Math.max(1.2, r * 0.28);
+          ctx.beginPath();
+          ctx.ellipse(p.sx, p.sy, r * 2.1, r * 0.65, -0.35, 0, 2 * Math.PI);
+          ctx.stroke();
+        }
+        ctx.fillStyle = pl.col;
+        ctx.beginPath();
+        ctx.arc(p.sx, p.sy, r, 0, 2 * Math.PI);
+        ctx.fill();
+
+        ctx.fillStyle = "#e2e8f0";
+        ctx.font = "11px sans-serif";
+        ctx.fillText(pl.name, p.sx + r + 4, p.sy + 3);
+      }
+    }
+
+    requestAnimationFrame(frame);
+  }
+
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

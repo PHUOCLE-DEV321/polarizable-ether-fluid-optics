@@ -1,0 +1,659 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Wardenclyffe Tower &amp; Spherical Standing Waves — Truyền Điện Không Dây Tesla (WebGL 3D)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #02050d; color: #e2e8f0;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    user-select: none;
+  }
+  #glCanvas, #hudCanvas {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    display: block;
+  }
+  #hudCanvas { pointer-events: none; }
+
+  .topbar {
+    position: absolute; top: 10px; left: 10px; right: 10px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 9px 13px;
+    background: rgba(5, 10, 24, 0.86);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 10px;
+    backdrop-filter: blur(10px);
+    z-index: 10;
+  }
+  .title-block h1 {
+    font-size: 13.5px; font-weight: 700;
+    background: linear-gradient(90deg, #38bdf8, #c084fc, #fde68a);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .title-block p { font-size: 10.5px; color: #94a3b8; margin-top: 2px; }
+
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  button {
+    background: rgba(15, 23, 42, 0.92); color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 6px; padding: 4px 9px; font-size: 11px; font-weight: 600;
+    cursor: pointer; transition: all 0.14s ease;
+  }
+  button:hover { border-color: #38bdf8; color: #ffffff; }
+  button.active {
+    background: rgba(14, 165, 233, 0.26);
+    border-color: #38bdf8; color: #ffffff;
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.24);
+  }
+  .slider-group {
+    display: flex; align-items: center; gap: 5px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-radius: 6px; padding: 3px 7px;
+    font-size: 10.5px; color: #cbd5e1;
+  }
+  .slider-group input[type="range"] { width: 64px; accent-color: #38bdf8; cursor: pointer; }
+
+  .left-panel {
+    position: absolute; left: 10px; bottom: 10px; width: 355px;
+    background: rgba(5, 10, 24, 0.87);
+    border: 1px solid rgba(56, 189, 248, 0.24);
+    border-radius: 10px; padding: 10px 12px;
+    font-size: 11px; line-height: 1.44; color: #cbd5e1;
+    backdrop-filter: blur(10px); z-index: 10;
+  }
+  .left-panel h2 { font-size: 11.5px; color: #fde68a; margin-bottom: 5px; }
+  .tel-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 5px;
+    margin-top: 6px; padding-top: 6px;
+    border-top: 1px solid rgba(148, 163, 184, 0.16);
+    font-family: Consolas, monospace; font-size: 10.5px;
+  }
+  .tel-box { background: rgba(15, 23, 42, 0.72); border-radius: 5px; padding: 4px 7px; }
+  .tel-lbl { color: #94a3b8; font-size: 9.5px; display: block; }
+  .tel-val { color: #fde68a; font-weight: 700; }
+
+  .bottom-right {
+    position: absolute; right: 10px; bottom: 10px;
+    background: rgba(5, 10, 24, 0.88);
+    border: 1px solid rgba(52, 211, 153, 0.32);
+    border-radius: 8px; padding: 6px 11px;
+    font-family: Consolas, monospace; font-size: 11px; color: #6ee7b7;
+    z-index: 10; pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="glCanvas"></canvas>
+<canvas id="hudCanvas"></canvas>
+
+<div class="topbar">
+  <div class="title-block">
+    <h1>Tháp Wardenclyffe &amp; Sóng Đứng Cầu Trái Đất (Truyền Điện Không Dây Tesla — WebGL 3D)</h1>
+    <p>Kéo xoay Trái Đất 3D · Cuộn zoom · Kéo Góc trạm thu về 180° (Điểm Đối Cực) để thấy sóng hội tụ cực đại bật sáng đèn thu</p>
+  </div>
+  <div class="controls">
+    <button class="mode-btn active" data-mode="standing">Sóng Đứng Cầu P_ℓ(cos θ)</button>
+    <button class="mode-btn" data-mode="pulse_globe">Phóng Xung Hội Tụ Đối Cực</button>
+    <button id="antipodeBtn">Đặt Về Đối Cực (180°)</button>
+    <button id="playBtn">Tạm Dừng</button>
+    <div class="slider-group">
+      <span>Bậc sóng ℓ</span>
+      <input id="ellSlider" type="range" min="1" max="10" step="1" value="5" />
+      <span id="ellVal">ℓ=5</span>
+    </div>
+    <div class="slider-group">
+      <span>Góc Trạm Thu</span>
+      <input id="rxSlider" type="range" min="15" max="180" step="1" value="180" />
+      <span id="rxVal">180°</span>
+    </div>
+    <div class="slider-group">
+      <span>Công suất phát</span>
+      <input id="pwrSlider" type="range" min="0.5" max="2.0" step="0.1" value="1.2" />
+      <span id="pwrVal">1.2x</span>
+    </div>
+  </div>
+</div>
+
+<div class="left-panel">
+  <h2>Khoang Cộng Hưởng Trái Đất – Tầng Điện Ly (Tesla)</h2>
+  <p>
+    Tháp Wardenclyffe bơm dao động vào khoang Ê-te giữa vỏ Trái Đất và tầng điện ly. Các vòng sóng đứng cầu tuân theo đa thức Legendre <b style="color:#38bdf8;">P<sub>ℓ</sub>(cos θ) cos(ωt)</b> bao quanh địa cầu: tại <b style="color:#fde68a;">θ = 180° (Điểm Đối Cực)</b>, mọi mặt sóng từ mọi kinh tuyến hội tụ đồng pha đạt cực đại <b>|P<sub>ℓ</sub>(−1)| = 1</b> để thắp sáng trạm thu không dây!
+  </p>
+  <div class="tel-grid">
+    <div class="tel-box"><span class="tel-lbl">Bậc cộng hưởng / Schumann</span><span class="tel-val" id="telFreq">--</span></div>
+    <div class="tel-box"><span class="tel-lbl">Vị trí Trạm Thu (θ)</span><span class="tel-val" id="telTheta">180° (Đối cực)</span></div>
+    <div class="tel-box"><span class="tel-lbl">Cường độ tại Trạm Thu</span><span class="tel-val" id="telGain" style="color:#6ee7b7;">100%</span></div>
+    <div class="tel-box"><span class="tel-lbl">Trạng thái đèn thu</span><span class="tel-val" id="telBulb">--</span></div>
+  </div>
+</div>
+
+<div class="bottom-right" id="statsBadge">WebGL | Wardenclyffe ℓ=5 | 60 FPS</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const glCanvas = document.getElementById('glCanvas');
+  const hudCanvas = document.getElementById('hudCanvas');
+  const hud = hudCanvas.getContext('2d');
+  const gl = glCanvas.getContext('webgl', { antialias: true, alpha: false });
+  if (!gl) { alert('WebGL không được hỗ trợ.'); return; }
+
+  // UI refs
+  const modeBtns = Array.from(document.querySelectorAll('.mode-btn'));
+  const antipodeBtn = document.getElementById('antipodeBtn');
+  const playBtn = document.getElementById('playBtn');
+  const ellSlider = document.getElementById('ellSlider');
+  const rxSlider = document.getElementById('rxSlider');
+  const pwrSlider = document.getElementById('pwrSlider');
+  const ellVal = document.getElementById('ellVal');
+  const rxVal = document.getElementById('rxVal');
+  const pwrVal = document.getElementById('pwrVal');
+  const telFreq = document.getElementById('telFreq');
+  const telTheta = document.getElementById('telTheta');
+  const telGain = document.getElementById('telGain');
+  const telBulb = document.getElementById('telBulb');
+  const statsBadge = document.getElementById('statsBadge');
+
+  // Physics state
+  let simMode = 'standing'; // standing | pulse_globe
+  let ell = 5;
+  let rxDeg = 180;
+  let powerScale = 1.2;
+  let paused = false;
+  let simTime = 0;
+
+  // Camera
+  let camYaw = 0.08;
+  let camPitch = 0.22;
+  let camDist = 11.4;
+  let dragActive = false, lastMouseX = 0, lastMouseY = 0;
+
+  let frameCount = 0, lastFpsTs = performance.now(), currentFps = 60;
+  let W = window.innerWidth, H = window.innerHeight;
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    glCanvas.width = Math.floor(W * dpr); glCanvas.height = Math.floor(H * dpr);
+    hudCanvas.width = Math.floor(W * dpr); hudCanvas.height = Math.floor(H * dpr);
+    hud.setTransform(dpr, 0, 0, dpr, 0, 0);
+    gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // --- Shaders ---
+  const vsSource = `
+    attribute vec3 aPos;
+    attribute vec4 aColor;
+    attribute float aSize;
+    uniform mat4 uMVP;
+    uniform float uPointScale;
+    varying vec4 vColor;
+    void main() {
+      vec4 clip = uMVP * vec4(aPos, 1.0);
+      gl_Position = clip;
+      float w = max(clip.w, 0.5);
+      gl_PointSize = clamp(aSize * uPointScale / w, 1.2, 26.0);
+      vColor = aColor;
+    }
+  `;
+  const fsSource = `
+    precision mediump float;
+    uniform float uIsPoint;
+    varying vec4 vColor;
+    void main() {
+      if (uIsPoint > 0.5) {
+        vec2 c = gl_PointCoord - vec2(0.5);
+        float r2 = dot(c, c);
+        if (r2 > 0.25) discard;
+        float glow = exp(-r2 * 10.5);
+        gl_FragColor = vec4(vColor.rgb, vColor.a * glow);
+      } else {
+        gl_FragColor = vColor;
+      }
+    }
+  `;
+  function compileShader(type, src) {
+    const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); return sh;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vsSource));
+  gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fsSource));
+  gl.linkProgram(prog); gl.useProgram(prog);
+
+  const locPos = gl.getAttribLocation(prog, 'aPos');
+  const locColor = gl.getAttribLocation(prog, 'aColor');
+  const locSize = gl.getAttribLocation(prog, 'aSize');
+  const locMVP = gl.getUniformLocation(prog, 'uMVP');
+  const locPointScale = gl.getUniformLocation(prog, 'uPointScale');
+  const locIsPoint = gl.getUniformLocation(prog, 'uIsPoint');
+  gl.enableVertexAttribArray(locPos);
+  gl.enableVertexAttribArray(locColor);
+  gl.enableVertexAttribArray(locSize);
+
+  const posBuf = gl.createBuffer(), colBuf = gl.createBuffer(), sizeBuf = gl.createBuffer();
+
+  // Matrix math
+  function matPerspective(fovRad, aspect, near, far) {
+    const f = 1.0 / Math.tan(fovRad * 0.5), nf = 1.0 / (near - far);
+    return new Float32Array([f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]);
+  }
+  function matLookAt(eye, center, up) {
+    let zx = eye[0]-center[0], zy = eye[1]-center[1], zz = eye[2]-center[2];
+    let len = Math.hypot(zx, zy, zz) || 1; zx /= len; zy /= len; zz /= len;
+    let xx = up[1]*zz - up[2]*zy, xy = up[2]*zx - up[0]*zz, xz = up[0]*zy - up[1]*zx;
+    len = Math.hypot(xx, xy, xz) || 1; xx /= len; xy /= len; xz /= len;
+    const yx = zy*xz - zz*xy, yy = zz*xx - zx*xz, yz = zx*xy - zy*xx;
+    return new Float32Array([
+      xx,yx,zx,0, xy,yy,zy,0, xz,yz,zz,0,
+      -(xx*eye[0]+xy*eye[1]+xz*eye[2]), -(yx*eye[0]+yy*eye[1]+yz*eye[2]), -(zx*eye[0]+zy*eye[1]+zz*eye[2]), 1
+    ]);
+  }
+  function matMul(a, b) {
+    const out = new Float32Array(16);
+    for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++)
+      out[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+    return out;
+  }
+  function getCameraMatrix() {
+    const ex = camDist * Math.cos(camPitch) * Math.sin(camYaw);
+    const ey = camDist * Math.sin(camPitch);
+    const ez = camDist * Math.cos(camPitch) * Math.cos(camYaw);
+    return matMul(matPerspective(42 * Math.PI / 180, W / Math.max(H, 1), 0.2, 120.0), matLookAt([ex, ey, ez], [0, 0, 0], [0, 1, 0]));
+  }
+  function projectToScreen(x, y, z, mvp) {
+    const cx = mvp[0]*x + mvp[4]*y + mvp[8]*z + mvp[12];
+    const cy = mvp[1]*x + mvp[5]*y + mvp[9]*z + mvp[13];
+    const cw = mvp[3]*x + mvp[7]*y + mvp[11]*z + mvp[15];
+    if (cw <= 0.1) return null;
+    return { x: (cx / cw * 0.5 + 0.5) * W, y: (0.5 - cy / cw * 0.5) * H };
+  }
+
+  // Exact Legendre Polynomial P_l(x)
+  function legendreP(l, x) {
+    if (l === 0) return 1.0;
+    if (l === 1) return x;
+    let p0 = 1.0, p1 = x;
+    for (let k = 2; k <= l; k++) {
+      const pk = ((2 * k - 1) * x * p1 - (k - 1) * p0) / k;
+      p0 = p1; p1 = pk;
+    }
+    return p1;
+  }
+
+  // Transmitter direction (Upper-Left Limb so both Tx & Antipode Rx are immediately visible!)
+  const TX_DIR = (() => {
+    const x = -0.78, y = 0.62, z = 0.08;
+    const len = Math.hypot(x, y, z);
+    return [x / len, y / len, z / len];
+  })();
+
+  // Orthonormal basis perpendicular to TX_DIR so Rx can sweep cleanly along great circle to 180 deg Antipode
+  const PERP_DIR = (() => {
+    const px = 0.62, py = 0.78, pz = 0.0;
+    const dot = px * TX_DIR[0] + py * TX_DIR[1] + pz * TX_DIR[2];
+    let ox = px - dot * TX_DIR[0], oy = py - dot * TX_DIR[1], oz = pz - dot * TX_DIR[2];
+    const len = Math.hypot(ox, oy, oz) || 1;
+    return [ox / len, oy / len, oz / len];
+  })();
+
+  function getRxDir() {
+    const th = (rxDeg * Math.PI) / 180.0;
+    const c = Math.cos(th), s = Math.sin(th);
+    return [
+      c * TX_DIR[0] + s * PERP_DIR[0],
+      c * TX_DIR[1] + s * PERP_DIR[1],
+      c * TX_DIR[2] + s * PERP_DIR[2]
+    ];
+  }
+
+  // Fibonacci uniform sphere points for Earth + Ionosphere Ether Shell (2,600 pts)
+  const N_ETHER = 2600;
+  const sphereDirs = new Float32Array(N_ETHER * 3);
+  {
+    const golden = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < N_ETHER; i++) {
+      const y = 1 - (i / (N_ETHER - 1)) * 2;
+      const r = Math.sqrt(Math.max(0, 1 - y * y));
+      const th = golden * i;
+      sphereDirs[i*3] = Math.cos(th) * r;
+      sphereDirs[i*3+1] = y;
+      sphereDirs[i*3+2] = Math.sin(th) * r;
+    }
+  }
+
+  const R_EARTH = 2.85;
+  const R_IONO = 3.38;
+
+  // Evaluate Spherical Ether Wave at geodesic angle theta from Wardenclyffe Tower
+  function evalGlobeWave(cosTheta, t) {
+    const theta = Math.acos(Math.max(-1, Math.min(1, cosTheta)));
+    if (simMode === 'standing') {
+      const omega = 2.6 + ell * 0.55;
+      return legendreP(ell, cosTheta) * Math.cos(omega * t) * powerScale;
+    } else {
+      // Traveling geodesic pulse front sweeping 0 -> pi (Antipode focus) -> bounce!
+      const period = 4.4;
+      const phase = ((t * 1.15) % period) / period; // 0 .. 1
+      const thetaFront = phase < 0.5 ? (phase * 2.0 * Math.PI) : ((2.0 - phase * 2.0) * Math.PI);
+      const dTh = theta - thetaFront;
+      // Spherical focusing amplification near poles (0 & pi) ~ 1/sqrt(sin theta + eps)
+      const focusBoost = 1.0 / Math.sqrt(Math.sin(theta) + 0.14);
+      return 0.45 * focusBoost * Math.exp(-(dTh * dTh) / 0.045) * Math.cos(dTh * 14.0) * powerScale;
+    }
+  }
+
+  // Dynamic WebGL buffers
+  const MAX_VERTS = 16000;
+  const posArr = new Float32Array(MAX_VERTS * 3);
+  const colArr = new Float32Array(MAX_VERTS * 4);
+  const sizeArr = new Float32Array(MAX_VERTS);
+  function pushVert(idx, x, y, z, r, g, b, a, sz) {
+    posArr[idx*3]=x; posArr[idx*3+1]=y; posArr[idx*3+2]=z;
+    colArr[idx*4]=r; colArr[idx*4+1]=g; colArr[idx*4+2]=b; colArr[idx*4+3]=a;
+    sizeArr[idx]=sz;
+  }
+  function flushDraw(count, drawMode, pointScale, isPoint) {
+    if (count <= 0) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, posArr.subarray(0, count * 3), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, colBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, colArr.subarray(0, count * 4), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locColor, 4, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, sizeBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, sizeArr.subarray(0, count), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locSize, 1, gl.FLOAT, false, 0, 0);
+    gl.uniform1f(locPointScale, pointScale);
+    gl.uniform1f(locIsPoint, isPoint ? 1.0 : 0.0);
+    gl.drawArrays(drawMode, 0, count);
+  }
+
+  function drawScene(mvp, rxIntensity) {
+    gl.uniformMatrix4fv(locMVP, false, mvp);
+    const rxDir = getRxDir();
+
+    // 1. LINE PASS: Earth Latitude/Longitude Wireframe + Wardenclyffe Tower & Corona + Receiver Tower
+    let v = 0;
+    const gCol = [0.22, 0.48, 0.78, 0.25];
+    const segs = 44;
+    // Meridians & Parallels
+    for (let m = 0; m < 10; m++) {
+      const phi = (m / 10) * Math.PI * 2;
+      const cp = Math.cos(phi), sp = Math.sin(phi);
+      for (let k = 0; k < segs; k++) {
+        const t0 = (k / segs) * Math.PI, t1 = ((k + 1) / segs) * Math.PI;
+        pushVert(v++, R_EARTH*Math.sin(t0)*cp, R_EARTH*Math.cos(t0), R_EARTH*Math.sin(t0)*sp, ...gCol, 1);
+        pushVert(v++, R_EARTH*Math.sin(t1)*cp, R_EARTH*Math.cos(t1), R_EARTH*Math.sin(t1)*sp, ...gCol, 1);
+      }
+    }
+    for (let p = 1; p < 7; p++) {
+      const th = (p / 7) * Math.PI;
+      const rr = R_EARTH * Math.sin(th), yy = R_EARTH * Math.cos(th);
+      for (let k = 0; k < segs; k++) {
+        const a0 = (k / segs) * Math.PI * 2, a1 = ((k + 1) / segs) * Math.PI * 2;
+        pushVert(v++, rr*Math.cos(a0), yy, rr*Math.sin(a0), ...gCol, 1);
+        pushVert(v++, rr*Math.cos(a1), yy, rr*Math.sin(a1), ...gCol, 1);
+      }
+    }
+
+    // Wardenclyffe Tower Spire (rising radially from R_EARTH to R_IONO + 0.45)
+    const txBase = R_EARTH, txTop = R_IONO + 0.55;
+    pushVert(v++, TX_DIR[0]*txBase, TX_DIR[1]*txBase, TX_DIR[2]*txBase, 0.75, 0.85, 1.0, 0.95, 1);
+    pushVert(v++, TX_DIR[0]*txTop,  TX_DIR[1]*txTop,  TX_DIR[2]*txTop,  0.65, 0.95, 1.0, 0.98, 1);
+    // Lightning arcs jumping from Wardenclyffe dome into Ionosphere!
+    for (let a = 0; a < 5; a++) {
+      const ang = simTime * 7.5 + a * 1.25;
+      const ax = TX_DIR[0]*(txTop - 0.1) + Math.cos(ang)*0.32;
+      const ay = TX_DIR[1]*(txTop - 0.1) + Math.sin(ang)*0.32;
+      const az = TX_DIR[2]*(txTop - 0.1) + Math.cos(ang*1.7)*0.22;
+      pushVert(v++, TX_DIR[0]*txTop, TX_DIR[1]*txTop, TX_DIR[2]*txTop, 0.78, 0.52, 1.0, 0.9, 1);
+      pushVert(v++, ax, ay, az, 0.35, 0.92, 1.0, 0.45, 1);
+    }
+
+    // Wireless Receiver Tower at theta = rxDeg
+    const rxTop = R_IONO + 0.45;
+    const rxCol = rxIntensity > 0.65 ? [1.0, 0.90, 0.35, 0.95] : [0.45, 0.75, 0.85, 0.78];
+    pushVert(v++, rxDir[0]*txBase, rxDir[1]*txBase, rxDir[2]*txBase, ...rxCol, 1);
+    pushVert(v++, rxDir[0]*rxTop,  rxDir[1]*rxTop,  rxDir[2]*rxTop,  ...rxCol, 1);
+
+    flushDraw(v, gl.LINES, 1.0, false);
+
+    // 2. POINT PASS: 2,600 Ionosphere/Ether Spherical Standing Wave Particles + Dome & Receiver Bulb
+    v = 0;
+    for (let i = 0; i < N_ETHER; i++) {
+      const dx = sphereDirs[i*3], dy = sphereDirs[i*3+1], dz = sphereDirs[i*3+2];
+      const cosTh = dx * TX_DIR[0] + dy * TX_DIR[1] + dz * TX_DIR[2];
+      const w = evalGlobeWave(cosTh, simTime);
+      const rSurf = R_IONO + w * 0.28;
+      const absW = Math.min(1.15, Math.abs(w));
+
+      let r, g, b;
+      if (w >= 0) {
+        // Positive crest: electric cyan-violet
+        r = 0.18 + 0.55 * absW;
+        g = 0.58 + 0.40 * absW;
+        b = 1.0;
+      } else {
+        // Negative trough: Tesla magenta-crimson
+        r = 0.88 + 0.12 * absW;
+        g = 0.22 + 0.25 * absW;
+        b = 0.65 + 0.30 * absW;
+      }
+      const a = 0.18 + 0.76 * Math.min(1.0, absW * 1.1);
+      const sz = 2.4 + 4.4 * absW;
+      pushVert(v++, dx * rSurf, dy * rSurf, dz * rSurf, r, g, b, a, sz);
+    }
+
+    // Wardenclyffe Glowing Torus Dome
+    pushVert(v++, TX_DIR[0]*txTop, TX_DIR[1]*txTop, TX_DIR[2]*txTop, 0.65, 0.92, 1.0, 0.98, 17.0);
+    // Receiver Wireless Lamp Bulb (glows super bright gold when rxIntensity ~ 1 at Antipode!)
+    const bulbSz = 8.0 + 17.0 * rxIntensity;
+    pushVert(v++, rxDir[0]*rxTop, rxDir[1]*rxTop, rxDir[2]*rxTop, 1.0, 0.88 + 0.12*rxIntensity, 0.35 + 0.55*rxIntensity, 0.45 + 0.55*rxIntensity, bulbSz);
+
+    flushDraw(v, gl.POINTS, 34.0, true);
+  }
+
+  function drawHudAndChart(mvp, rxIntensity) {
+    hud.clearRect(0, 0, W, H);
+    const rxDir = getRxDir();
+    // Real Earth Schumann base ~ 7.83 * sqrt(l*(l+1)/2) Hz
+    const fSchumann = 7.83 * Math.sqrt((ell * (ell + 1)) / 2.0);
+    telFreq.textContent = `ℓ=${ell} · ${fSchumann.toFixed(1)} Hz`;
+    telTheta.textContent = rxDeg === 180 ? '180° (Điểm Đối Cực)' : `${rxDeg}° từ Wardenclyffe`;
+    const pct = Math.min(100, Math.round(rxIntensity * 100));
+    telGain.textContent = `${pct}%`;
+    if (pct >= 70) {
+      telBulb.textContent = 'Đèn sáng rực (Cộng hưởng!)';
+      telBulb.style.color = '#fde047';
+    } else if (pct >= 30) {
+      telBulb.textContent = 'Thu trung bình';
+      telBulb.style.color = '#38bdf8';
+    } else {
+      telBulb.textContent = 'Nút triệt tiêu (Tối!)';
+      telBulb.style.color = '#94a3b8';
+    }
+
+    // Labels for Tx & Rx
+    hud.font = '600 11.5px "Segoe UI", system-ui, sans-serif';
+    const pTx = projectToScreen(TX_DIR[0]*(R_IONO+0.9), TX_DIR[1]*(R_IONO+0.9), TX_DIR[2]*(R_IONO+0.9), mvp);
+    if (pTx) {
+      hud.fillStyle = 'rgba(5,10,24,0.82)';
+      hud.fillRect(pTx.x - 58, pTx.y - 16, 122, 19);
+      hud.fillStyle = '#67e8f9';
+      hud.fillText('Tháp Wardenclyffe', pTx.x - 52, pTx.y - 2);
+    }
+    const pRx = projectToScreen(rxDir[0]*(R_IONO+0.85), rxDir[1]*(R_IONO+0.85), rxDir[2]*(R_IONO+0.85), mvp);
+    if (pRx) {
+      hud.fillStyle = 'rgba(5,10,24,0.84)';
+      const lbl = rxDeg === 180 ? `Trạm Đối Cực (${pct}%)` : `Trạm Thu ${rxDeg}° (${pct}%)`;
+      const tw = hud.measureText(lbl).width + 12;
+      hud.fillRect(pRx.x - tw * 0.5, pRx.y - 16, tw, 19);
+      hud.fillStyle = pct >= 70 ? '#fde047' : '#cbd5e1';
+      hud.fillText(lbl, pRx.x - tw * 0.5 + 6, pRx.y - 2);
+    }
+
+    // Bottom-right Spherical Standing Intensity |P_l(cos theta)| Chart [0° -> 180°]
+    const bw = 340, bh = 165;
+    const bx = W - bw - 10, by = H - bh - 44;
+    hud.fillStyle = 'rgba(5, 10, 24, 0.88)';
+    hud.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+    hud.lineWidth = 1;
+    hud.beginPath();
+    hud.roundRect(bx, by, bw, bh, 9);
+    hud.fill();
+    hud.stroke();
+
+    hud.fillStyle = '#e2e8f0';
+    hud.font = '700 11px "Segoe UI", system-ui, sans-serif';
+    hud.fillText('Biên Độ Sóng Cầu Theo Vĩ Tuyến θ (0° → 180° Đối Cực)', bx + 12, by + 18);
+
+    const px0 = bx + 34, py0 = by + bh - 26;
+    const pw = bw - 50, ph = bh - 54;
+    hud.strokeStyle = 'rgba(148,163,184,0.35)';
+    hud.beginPath();
+    hud.moveTo(px0, by + 30); hud.lineTo(px0, py0); hud.lineTo(px0 + pw, py0);
+    hud.stroke();
+
+    hud.font = '600 9.5px Consolas, monospace';
+    hud.fillStyle = '#94a3b8';
+    hud.fillText('100%', bx + 4, by + 36);
+    hud.fillText('0%', bx + 14, py0 + 3);
+    hud.fillText('0° (Tx)', px0 - 12, py0 + 13);
+    hud.fillText('90°', px0 + pw * 0.5 - 8, py0 + 13);
+    hud.fillText('180° Đối cực', px0 + pw - 58, py0 + 13);
+
+    // Plot |P_l(cos theta)| envelope
+    hud.strokeStyle = '#38bdf8';
+    hud.lineWidth = 2.0;
+    hud.beginPath();
+    for (let i = 0; i <= 90; i++) {
+      const th = (i / 90) * Math.PI;
+      const env = Math.min(1.0, Math.abs(legendreP(ell, Math.cos(th))));
+      const px = px0 + (i / 90) * pw;
+      const py = py0 - env * ph;
+      if (i === 0) hud.moveTo(px, py); else hud.lineTo(px, py);
+    }
+    hud.stroke();
+
+    // Instantaneous wave curve |psi(theta, t)| if pulse_globe mode
+    if (simMode === 'pulse_globe') {
+      hud.strokeStyle = '#c084fc';
+      hud.lineWidth = 1.8;
+      hud.beginPath();
+      for (let i = 0; i <= 90; i++) {
+        const th = (i / 90) * Math.PI;
+        const val = Math.min(1.0, Math.abs(evalGlobeWave(Math.cos(th), simTime)) / Math.max(0.1, powerScale));
+        const px = px0 + (i / 90) * pw;
+        const py = py0 - val * ph;
+        if (i === 0) hud.moveTo(px, py); else hud.lineTo(px, py);
+      }
+      hud.stroke();
+    }
+
+    // Current Rx marker dot
+    const mx = px0 + (rxDeg / 180.0) * pw;
+    const my = py0 - Math.min(1.0, rxIntensity) * ph;
+    hud.fillStyle = '#fde047';
+    hud.beginPath();
+    hud.arc(mx, my, 5, 0, Math.PI * 2);
+    hud.fill();
+  }
+
+  // --- Events ---
+  glCanvas.addEventListener('pointerdown', (e) => {
+    dragActive = true; lastMouseX = e.clientX; lastMouseY = e.clientY;
+    glCanvas.setPointerCapture(e.pointerId);
+  });
+  glCanvas.addEventListener('pointermove', (e) => {
+    if (!dragActive) return;
+    camYaw -= (e.clientX - lastMouseX) * 0.0065;
+    camPitch = Math.max(-1.1, Math.min(1.2, camPitch + (e.clientY - lastMouseY) * 0.0065));
+    lastMouseX = e.clientX; lastMouseY = e.clientY;
+  });
+  glCanvas.addEventListener('pointerup', () => { dragActive = false; });
+  glCanvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    camDist = Math.max(6.5, Math.min(20.0, camDist + e.deltaY * 0.01));
+  }, { passive: false });
+
+  modeBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      simMode = btn.dataset.mode;
+      modeBtns.forEach(b => b.classList.toggle('active', b === btn));
+    });
+  });
+  antipodeBtn.addEventListener('click', () => {
+    rxDeg = 180;
+    rxSlider.value = '180';
+    rxVal.textContent = '180°';
+  });
+  playBtn.addEventListener('click', () => {
+    paused = !paused;
+    playBtn.textContent = paused ? 'Tiếp Tục' : 'Tạm Dừng';
+    playBtn.classList.toggle('active', paused);
+  });
+  ellSlider.addEventListener('input', () => {
+    ell = parseInt(ellSlider.value, 10);
+    ellVal.textContent = `ℓ=${ell}`;
+  });
+  rxSlider.addEventListener('input', () => {
+    rxDeg = parseInt(rxSlider.value, 10);
+    rxVal.textContent = `${rxDeg}°`;
+  });
+  pwrSlider.addEventListener('input', () => {
+    powerScale = parseFloat(pwrSlider.value);
+    pwrVal.textContent = `${powerScale.toFixed(1)}x`;
+  });
+
+  // --- Loop ---
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.disable(gl.DEPTH_TEST);
+
+  let rxSmooth = 1.0;
+  let lastTs = performance.now();
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.max(0.0, Math.min(0.035, (now - lastTs) / 1000));
+    lastTs = now;
+
+    if (!paused) {
+      simTime += dt;
+    }
+
+    const cosRx = Math.cos((rxDeg * Math.PI) / 180.0);
+    let instIntensity;
+    if (simMode === 'standing') {
+      instIntensity = Math.min(1.0, Math.abs(legendreP(ell, cosRx)) * Math.min(1.0, powerScale * 0.88));
+      rxSmooth = instIntensity;
+    } else {
+      instIntensity = Math.min(1.0, Math.abs(evalGlobeWave(cosRx, simTime)) / 1.15);
+      rxSmooth = Math.max(instIntensity, rxSmooth * Math.exp(-dt * 2.2));
+    }
+
+    gl.clearColor(0.008, 0.018, 0.050, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    const mvp = getCameraMatrix();
+    drawScene(mvp, rxSmooth);
+    drawHudAndChart(mvp, rxSmooth);
+
+    frameCount++;
+    if (now - lastFpsTs >= 500) {
+      currentFps = Math.round((frameCount * 1000) / (now - lastFpsTs));
+      frameCount = 0; lastFpsTs = now;
+      const modeLbl = simMode === 'standing' ? `Wardenclyffe ℓ=${ell}` : 'Xung Đối Cực';
+      statsBadge.textContent = `WebGL | ${modeLbl} | ${currentFps} FPS`;
+    }
+  }
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

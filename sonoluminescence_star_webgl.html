@@ -1,0 +1,648 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Sonoluminescence & Nền Ê-te — Ngôi Sao Trong Bình Nước (WebGL 3D)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #02050d; color: #e2e8f0;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    user-select: none;
+  }
+  #glCanvas, #hudCanvas {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    display: block;
+  }
+  #hudCanvas { pointer-events: none; }
+
+  .topbar {
+    position: absolute; top: 10px; left: 10px; right: 10px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 9px 13px;
+    background: rgba(5, 10, 24, 0.86);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 10px;
+    backdrop-filter: blur(10px);
+    z-index: 10;
+  }
+  .title-block h1 {
+    font-size: 13.5px; font-weight: 700;
+    background: linear-gradient(90deg, #38bdf8, #e0e7ff, #c084fc);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .title-block p { font-size: 10.5px; color: #94a3b8; margin-top: 2px; }
+
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  button {
+    background: rgba(15, 23, 42, 0.92); color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 6px; padding: 4px 9px; font-size: 11px; font-weight: 600;
+    cursor: pointer; transition: all 0.14s ease;
+  }
+  button:hover { border-color: #38bdf8; color: #ffffff; }
+  button.active {
+    background: rgba(14, 165, 233, 0.26);
+    border-color: #38bdf8; color: #ffffff;
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.24);
+  }
+  .slider-group {
+    display: flex; align-items: center; gap: 5px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-radius: 6px; padding: 3px 7px;
+    font-size: 10.5px; color: #cbd5e1;
+  }
+  .slider-group input[type="range"] { width: 66px; accent-color: #38bdf8; cursor: pointer; }
+
+  .left-panel {
+    position: absolute; left: 10px; bottom: 10px; width: 378px;
+    background: rgba(5, 10, 24, 0.87);
+    border: 1px solid rgba(56, 189, 248, 0.24);
+    border-radius: 10px; padding: 10px 12px;
+    font-size: 11px; line-height: 1.44; color: #cbd5e1;
+    backdrop-filter: blur(10px); z-index: 10;
+  }
+  .left-panel h2 { font-size: 11.5px; color: #a5b4fc; margin-bottom: 5px; }
+  .tel-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 5px;
+    margin-top: 6px; padding-top: 6px;
+    border-top: 1px solid rgba(148, 163, 184, 0.16);
+    font-family: Consolas, monospace; font-size: 10.5px;
+  }
+  .tel-box { background: rgba(15, 23, 42, 0.72); border-radius: 5px; padding: 4px 7px; }
+  .tel-lbl { color: #94a3b8; font-size: 9.5px; display: block; }
+  .tel-val { color: #fde68a; font-weight: 700; }
+
+  .bottom-right {
+    position: absolute; right: 10px; bottom: 10px;
+    background: rgba(5, 10, 24, 0.88);
+    border: 1px solid rgba(52, 211, 153, 0.32);
+    border-radius: 8px; padding: 6px 11px;
+    font-family: Consolas, monospace; font-size: 11px; color: #6ee7b7;
+    z-index: 10; pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="glCanvas"></canvas>
+<canvas id="hudCanvas"></canvas>
+
+<div class="topbar">
+  <div class="title-block">
+    <h1>Sonoluminescence &amp; Nền Ê-te — "Ngôi Sao Trong Bình Nước" (Sóng Dọc → Sóng Ngang 3D)</h1>
+    <p>Kéo xoay 3D · Cuộn zoom · Sóng áp suất dọc Rayleigh–Plesset kích phân cực Ê-te phát chớp sáng cắt ngang (Pₐ ≥ 1.15 atm)</p>
+  </div>
+  <div class="controls">
+    <button id="sbslBtn" class="active">Chế Độ Phát Sáng (1.35 atm)</button>
+    <button id="subBtn">Dưới Ngưỡng (0.85 atm · Tắt)</button>
+    <button id="slowBtn">Quay Chậm (0.35x)</button>
+    <button id="playBtn">Tạm Dừng</button>
+    <div class="slider-group">
+      <span>Áp suất âm Pₐ</span>
+      <input id="paSlider" type="range" min="0.7" max="1.65" step="0.05" value="1.35" />
+      <span id="paVal">1.35 atm</span>
+    </div>
+    <div class="slider-group">
+      <span>Bán kính nghỉ R₀</span>
+      <input id="r0Slider" type="range" min="3.0" max="6.5" step="0.5" value="4.5" />
+      <span id="r0Val">4.5 µm</span>
+    </div>
+  </div>
+</div>
+
+<div class="left-panel">
+  <h2>Chuyển Đổi Sóng Dọc → Ánh Sáng Ngang Trên Nền Ê-te</h2>
+  <p>
+    Sóng siêu âm là <b>sóng nén dọc</b> trong chất lỏng; nhưng khi thành bọt co sập siêu thanh về lõi cứng <i>R<sub>min</sub> ≈ 0,5 µm</i>, biên điện môi (nước <i>n = 1,33</i> / hốc khí) phanh gắt ở thang picosecond, làm <b>mật độ phân cực nền Ê-te (n<sub>ether</sub>)</b> biến thiên đột ngột (cùng cơ chế Casimir động). Xung lực dọc lập tức bẻ lái kích thích <b>dao động cắt ngang E×B trên nền Ê-te</b> — phóng ra chớp sáng xanh tím (phổ <b>15.000–25.000 K</b>).
+  </p>
+  <div class="tel-grid">
+    <div class="tel-box"><span class="tel-lbl">Bán kính bọt R(t)</span><span class="tel-val" id="telR">--</span></div>
+    <div class="tel-box"><span class="tel-lbl">Tốc độ thành bọt |dR/dt|</span><span class="tel-val" id="telVel">--</span></div>
+    <div class="tel-box"><span class="tel-lbl">Phổ lõi / Kích thích Ê-te</span><span class="tel-val" id="telTemp" style="color:#c084fc;">--</span></div>
+    <div class="tel-box"><span class="tel-lbl">Chuyển đổi Dọc → Ngang</span><span class="tel-val" id="telGlow">--</span></div>
+  </div>
+</div>
+
+<div class="bottom-right" id="statsBadge">WebGL | Sonoluminescence SBSL | 60 FPS</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const glCanvas = document.getElementById('glCanvas');
+  const hudCanvas = document.getElementById('hudCanvas');
+  const hud = hudCanvas.getContext('2d');
+  const gl = glCanvas.getContext('webgl', { antialias: true, alpha: false });
+  if (!gl) { alert('WebGL không được hỗ trợ.'); return; }
+
+  // UI refs
+  const sbslBtn = document.getElementById('sbslBtn');
+  const subBtn = document.getElementById('subBtn');
+  const slowBtn = document.getElementById('slowBtn');
+  const playBtn = document.getElementById('playBtn');
+  const paSlider = document.getElementById('paSlider');
+  const r0Slider = document.getElementById('r0Slider');
+  const paVal = document.getElementById('paVal');
+  const r0Val = document.getElementById('r0Val');
+  const telR = document.getElementById('telR');
+  const telVel = document.getElementById('telVel');
+  const telTemp = document.getElementById('telTemp');
+  const telGlow = document.getElementById('telGlow');
+  const statsBadge = document.getElementById('statsBadge');
+
+  // Physics Parameters (Normalized Rayleigh-Plesset around R_0 = 4.5 um, f_drive = 26 kHz)
+  let paAtm = 1.35;
+  let r0Um = 4.5;
+  let slowMo = false;
+  let paused = false;
+
+  // Dimensionless RP state: x = R / R0, v = dx/dTau (tau in cycle units where 2*pi = 1 acoustic period)
+  let tau = 0.0;
+  let xBub = 1.0;
+  let vBub = 0.0;
+  let flashAmp = 0.0;
+  let peakTempK = 300;
+  let cycleMaxVel = 0;
+  let lastRMin = 1.0;
+  const shocks = []; // { r, alpha }
+
+  // Oscilloscope traces
+  const HIST = 160;
+  const histR = new Float32Array(HIST);
+  const histL = new Float32Array(HIST);
+  let histPtr = 0;
+
+  // Camera
+  let camYaw = 0.35;
+  let camPitch = 0.25;
+  let camDist = 11.8;
+  let dragActive = false, lastMouseX = 0, lastMouseY = 0;
+
+  let frameCount = 0, lastFpsTs = performance.now(), currentFps = 60;
+  let W = window.innerWidth, H = window.innerHeight;
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    glCanvas.width = Math.floor(W * dpr); glCanvas.height = Math.floor(H * dpr);
+    hudCanvas.width = Math.floor(W * dpr); hudCanvas.height = Math.floor(H * dpr);
+    hud.setTransform(dpr, 0, 0, dpr, 0, 0);
+    gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // --- Shaders ---
+  const vsSource = `
+    attribute vec3 aPos;
+    attribute vec4 aColor;
+    attribute float aSize;
+    uniform mat4 uMVP;
+    uniform float uPointScale;
+    varying vec4 vColor;
+    void main() {
+      vec4 clip = uMVP * vec4(aPos, 1.0);
+      gl_Position = clip;
+      float w = max(clip.w, 0.5);
+      gl_PointSize = clamp(aSize * uPointScale / w, 1.2, 34.0);
+      vColor = aColor;
+    }
+  `;
+  const fsSource = `
+    precision mediump float;
+    uniform float uIsPoint;
+    varying vec4 vColor;
+    void main() {
+      if (uIsPoint > 0.5) {
+        vec2 c = gl_PointCoord - vec2(0.5);
+        float r2 = dot(c, c);
+        if (r2 > 0.25) discard;
+        float glow = exp(-r2 * 10.5);
+        gl_FragColor = vec4(vColor.rgb, vColor.a * glow);
+      } else {
+        gl_FragColor = vColor;
+      }
+    }
+  `;
+  function compileShader(type, src) {
+    const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); return sh;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vsSource));
+  gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fsSource));
+  gl.linkProgram(prog); gl.useProgram(prog);
+
+  const locPos = gl.getAttribLocation(prog, 'aPos');
+  const locColor = gl.getAttribLocation(prog, 'aColor');
+  const locSize = gl.getAttribLocation(prog, 'aSize');
+  const locMVP = gl.getUniformLocation(prog, 'uMVP');
+  const locPointScale = gl.getUniformLocation(prog, 'uPointScale');
+  const locIsPoint = gl.getUniformLocation(prog, 'uIsPoint');
+  gl.enableVertexAttribArray(locPos);
+  gl.enableVertexAttribArray(locColor);
+  gl.enableVertexAttribArray(locSize);
+
+  const posBuf = gl.createBuffer(), colBuf = gl.createBuffer(), sizeBuf = gl.createBuffer();
+
+  // Matrix math
+  function matPerspective(fovRad, aspect, near, far) {
+    const f = 1.0 / Math.tan(fovRad * 0.5), nf = 1.0 / (near - far);
+    return new Float32Array([f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]);
+  }
+  function matLookAt(eye, center, up) {
+    let zx = eye[0]-center[0], zy = eye[1]-center[1], zz = eye[2]-center[2];
+    let len = Math.hypot(zx, zy, zz) || 1; zx /= len; zy /= len; zz /= len;
+    let xx = up[1]*zz - up[2]*zy, xy = up[2]*zx - up[0]*zz, xz = up[0]*zy - up[1]*zx;
+    len = Math.hypot(xx, xy, xz) || 1; xx /= len; xy /= len; xz /= len;
+    const yx = zy*xz - zz*xy, yy = zz*xx - zx*xz, yz = zx*xy - zy*xx;
+    return new Float32Array([
+      xx,yx,zx,0, xy,yy,zy,0, xz,yz,zz,0,
+      -(xx*eye[0]+xy*eye[1]+xz*eye[2]), -(yx*eye[0]+yy*eye[1]+yz*eye[2]), -(zx*eye[0]+zy*eye[1]+zz*eye[2]), 1
+    ]);
+  }
+  function matMul(a, b) {
+    const out = new Float32Array(16);
+    for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++)
+      out[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+    return out;
+  }
+  function getCameraMatrix() {
+    const ex = camDist * Math.cos(camPitch) * Math.sin(camYaw);
+    const ey = camDist * Math.sin(camPitch);
+    const ez = camDist * Math.cos(camPitch) * Math.cos(camYaw);
+    return matMul(matPerspective(42 * Math.PI / 180, W / Math.max(H, 1), 0.2, 120.0), matLookAt([ex, ey, ez], [0, 0, 0], [0, 1, 0]));
+  }
+
+  // --- Dimensionless Rayleigh-Plesset Integrator (Produces realistic slow expansion + supersonic collapse + afterbounces!) ---
+  let tReboundPeak = 300.0;
+  function stepRayleighPlesset(dTau) {
+    const sub = 64;
+    const h = dTau / sub;
+    const xHc = 0.12; // van der Waals hard-core fraction (~a = R0 / 8)
+    const kP0 = 48.0 * (4.5 / r0Um);
+    const sigmaDim = 0.30 * (4.5 / r0Um);
+    const viscDim = 0.65;
+
+    for (let s = 0; s < sub; s++) {
+      const prevV = vBub;
+      const prevX = xBub;
+      tau += h;
+      const pDrive = 1.0 - paAtm * Math.sin(tau);
+      const xSafe = Math.max(xBub, xHc * 1.01);
+      const xEff = Math.max(0.014, xSafe - xHc);
+      const pGas = Math.min(750.0, (1.0 + sigmaDim) * Math.pow((1.0 - xHc) / xEff, 2.4));
+
+      const rhs = kP0 * (pGas - pDrive) - (kP0 * sigmaDim) / xSafe - (viscDim * vBub) / xSafe;
+      const accel = (rhs - 1.5 * vBub * vBub) / xSafe;
+
+      vBub += accel * h;
+      vBub = Math.max(-68.0, Math.min(68.0, vBub));
+      xBub += vBub * h;
+      if (xBub < xHc * 1.02) {
+        xBub = xHc * 1.02;
+        if (vBub < 0) vBub = -vBub * 0.35;
+      }
+      if (xBub > 11.5) { xBub = 11.5; vBub = 0; }
+
+      cycleMaxVel = Math.max(cycleMaxVel, Math.abs(vBub));
+      lastRMin = Math.min(lastRMin, xBub);
+
+      // Adiabatic core temperature T = 300 * ((1 - xHc) / (x - xHc))^(3*(gamma-1)) with gamma=1.45
+      const tInst = Math.min(24000.0, 300.0 * Math.pow((1.0 - xHc) / Math.max(0.018, Math.min(prevX, xBub) - xHc), 1.35));
+      tReboundPeak = Math.max(tReboundPeak, tInst);
+      peakTempK = Math.max(peakTempK * Math.exp(-h * 0.9), tInst);
+
+      // Detect violent collapse rebound minimum (v flips negative -> positive) using rebound window peak temperature
+      if (prevV < 0 && vBub >= 0) {
+        if (tReboundPeak > 5000 && paAtm >= 1.12 && flashAmp < 0.55) {
+          flashAmp = Math.max(flashAmp, Math.min(1.0, (tReboundPeak - 3500) / 11000));
+          if (shocks.length < 4) shocks.push({ r: 0.25, alpha: 0.95 });
+        }
+        tReboundPeak = 300.0;
+      }
+    }
+    flashAmp *= Math.exp(-dTau * 1.25);
+    if (tau >= Math.PI * 2) {
+      tau -= Math.PI * 2;
+      cycleMaxVel *= 0.6;
+      lastRMin = xBub;
+    }
+  }
+
+  // Fibonacci template points for Bubble (360 pts) and Surrounding Acoustic Medium (1,300 pts)
+  const BUB_N = 360;
+  const bubDirs = new Float32Array(BUB_N * 3);
+  {
+    const g = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < BUB_N; i++) {
+      const y = 1 - (i / (BUB_N - 1)) * 2, r = Math.sqrt(Math.max(0, 1 - y * y)), th = g * i;
+      bubDirs[i*3] = Math.cos(th)*r; bubDirs[i*3+1] = y; bubDirs[i*3+2] = Math.sin(th)*r;
+    }
+  }
+
+  const MED_N = 1300;
+  const medBase = new Float32Array(MED_N * 4); // x,y,z unit dir + base radial distance [1.4 .. 4.4]
+  {
+    const g = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < MED_N; i++) {
+      const y = 1 - (i / (MED_N - 1)) * 2, r = Math.sqrt(Math.max(0, 1 - y * y)), th = g * i;
+      const shell = 1.45 + Math.pow((i * 0.75487766) % 1.0, 0.7) * 2.95;
+      medBase[i*4] = Math.cos(th)*r; medBase[i*4+1] = y; medBase[i*4+2] = Math.sin(th)*r;
+      medBase[i*4+3] = shell;
+    }
+  }
+
+  // Dynamic WebGL buffers
+  const MAX_VERTS = 16000;
+  const posArr = new Float32Array(MAX_VERTS * 3);
+  const colArr = new Float32Array(MAX_VERTS * 4);
+  const sizeArr = new Float32Array(MAX_VERTS);
+  function pushVert(idx, x, y, z, r, g, b, a, sz) {
+    posArr[idx*3]=x; posArr[idx*3+1]=y; posArr[idx*3+2]=z;
+    colArr[idx*4]=r; colArr[idx*4+1]=g; colArr[idx*4+2]=b; colArr[idx*4+3]=a;
+    sizeArr[idx]=sz;
+  }
+  function flushDraw(count, drawMode, pointScale, isPoint) {
+    if (count <= 0) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, posArr.subarray(0, count * 3), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, colBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, colArr.subarray(0, count * 4), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locColor, 4, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, sizeBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, sizeArr.subarray(0, count), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locSize, 1, gl.FLOAT, false, 0, 0);
+    gl.uniform1f(locPointScale, pointScale);
+    gl.uniform1f(locIsPoint, isPoint ? 1.0 : 0.0);
+    gl.drawArrays(drawMode, 0, count);
+  }
+
+  function drawScene(mvp) {
+    gl.uniformMatrix4fv(locMVP, false, mvp);
+    const R_RES = 4.55; // Outer spherical flask wall radius
+
+    // 1. LINE PASS: Spherical Resonator Chamber Wireframe + Picosecond Star Flash Light Rays
+    let v = 0;
+    const fCol = [0.25, 0.52, 0.85, 0.24];
+    const segs = 44;
+    for (let m = 0; m < 8; m++) {
+      const phi = (m / 8) * Math.PI * 2, cp = Math.cos(phi), sp = Math.sin(phi);
+      for (let k = 0; k < segs; k++) {
+        const t0 = (k/segs)*Math.PI, t1 = ((k+1)/segs)*Math.PI;
+        pushVert(v++, R_RES*Math.sin(t0)*cp, R_RES*Math.cos(t0), R_RES*Math.sin(t0)*sp, ...fCol, 1);
+        pushVert(v++, R_RES*Math.sin(t1)*cp, R_RES*Math.cos(t1), R_RES*Math.sin(t1)*sp, ...fCol, 1);
+      }
+    }
+    for (let p = 1; p < 5; p++) {
+      const th = (p / 5) * Math.PI, rr = R_RES * Math.sin(th), yy = R_RES * Math.cos(th);
+      for (let k = 0; k < segs; k++) {
+        const a0 = (k/segs)*Math.PI*2, a1 = ((k+1)/segs)*Math.PI*2;
+        pushVert(v++, rr*Math.cos(a0), yy, rr*Math.sin(a0), ...fCol, 1);
+        pushVert(v++, rr*Math.cos(a1), yy, rr*Math.sin(a1), ...fCol, 1);
+      }
+    }
+
+    // Star Flash Radial Beams & Orthogonal Polarizable-Ether E×B Shear Rings when Sonoluminescence fires!
+    if (flashAmp > 0.04) {
+      const rayLen = 1.6 + 3.4 * flashAmp;
+      for (let i = 0; i < 36; i++) {
+        const dx = bubDirs[(i * 9) % BUB_N * 3], dy = bubDirs[(i * 9) % BUB_N * 3 + 1], dz = bubDirs[(i * 9) % BUB_N * 3 + 2];
+        pushVert(v++, 0, 0, 0, 0.85, 0.90, 1.0, flashAmp * 0.95, 1);
+        pushVert(v++, dx * rayLen, dy * rayLen, dz * rayLen, 0.45, 0.65, 1.0, 0.05, 1);
+      }
+      // Two orthogonal transverse shear loops in polarized ether (E & B wave planes)
+      const eR = 0.95 + (1.0 - flashAmp) * 1.45;
+      const eCol = [0.78, 0.56, 1.0, flashAmp * 0.72];
+      const bCol = [0.35, 0.88, 1.0, flashAmp * 0.62];
+      for (let k = 0; k < segs; k++) {
+        const a0 = (k / segs) * Math.PI * 2, a1 = ((k + 1) / segs) * Math.PI * 2;
+        const wave0 = 0.14 * flashAmp * Math.sin(a0 * 6.0 + tau * 4.0);
+        const wave1 = 0.14 * flashAmp * Math.sin(a1 * 6.0 + tau * 4.0);
+        pushVert(v++, eR * Math.cos(a0), wave0, eR * Math.sin(a0), ...eCol, 1);
+        pushVert(v++, eR * Math.cos(a1), wave1, eR * Math.sin(a1), ...eCol, 1);
+        pushVert(v++, wave0, eR * Math.cos(a0), eR * Math.sin(a0), ...bCol, 1);
+        pushVert(v++, wave1, eR * Math.cos(a1), eR * Math.sin(a1), ...bCol, 1);
+      }
+    }
+    flushDraw(v, gl.LINES, 1.0, false);
+
+    // 2. POINT PASS: Surrounding Acoustic Medium Particles + Bubble Surface + Shockwaves + Star Flash Core
+    v = 0;
+    const acousticWave = Math.sin(tau); // -1 = outward pull, +1 = inward crush
+    for (let i = 0; i < MED_N; i++) {
+      const ux = medBase[i*4], uy = medBase[i*4+1], uz = medBase[i*4+2], r0 = medBase[i*4+3];
+      // Standing spherical ultrasonic acoustic compression wave in fluid
+      const standing = Math.sin(r0 * 1.35) * acousticWave * 0.22 * paAtm;
+      let shockPush = 0;
+      for (const sh of shocks) {
+        const dr = r0 - sh.r;
+        shockPush += sh.alpha * Math.exp(-(dr * dr) / 0.14) * 0.35;
+      }
+      const rCur = Math.max(0.45, r0 + standing + shockPush);
+      const comp = Math.max(0, acousticWave * paAtm * 0.55) + shockPush * 2.0;
+      pushVert(
+        v++, ux * rCur, uy * rCur, uz * rCur,
+        0.16 + 0.55 * comp,
+        0.48 + 0.45 * comp,
+        0.92 + 0.08 * comp,
+        0.24 + 0.58 * Math.min(1, comp + 0.25),
+        2.5 + 2.8 * Math.min(1, comp)
+      );
+    }
+
+    // Bubble Wall (Visual scale: xBub in [0.13 .. 10.0] mapped smoothly to world [0.18 .. 2.35])
+    const rVis = 0.18 + Math.min(2.25, (xBub - 0.13) * 0.23);
+    const spin = tau * 0.2;
+    const cs = Math.cos(spin), sn = Math.sin(spin);
+    const heat = Math.min(1.0, (peakTempK - 300) / 14000);
+    for (let i = 0; i < BUB_N; i++) {
+      const dx0 = bubDirs[i*3], dy = bubDirs[i*3+1], dz0 = bubDirs[i*3+2];
+      const dx = dx0 * cs - dz0 * sn, dz = dx0 * sn + dz0 * cs;
+      pushVert(
+        v++, dx * rVis, dy * rVis, dz * rVis,
+        0.35 + 0.65 * Math.max(heat, flashAmp),
+        0.82 + 0.18 * flashAmp,
+        1.0,
+        0.65 + 0.32 * flashAmp,
+        4.2 + 3.0 * flashAmp
+      );
+    }
+
+    // Expanding supersonic rebound shockwave rings
+    for (const sh of shocks) {
+      for (let k = 0; k < 64; k++) {
+        const a = (k / 64) * Math.PI * 2;
+        pushVert(v++, Math.cos(a) * sh.r, 0, Math.sin(a) * sh.r, 0.72, 0.85, 1.0, sh.alpha * 0.85, 4.5);
+      }
+    }
+
+    // Star Flash Center Beacon ("Ngôi sao trong bình nước" at R_min!)
+    if (flashAmp > 0.02 || xBub < 0.45) {
+      const starIntensity = Math.max(flashAmp, xBub < 0.45 ? (0.45 - xBub) * 2.0 : 0);
+      pushVert(v++, 0, 0, 0, 0.88, 0.94, 1.0, Math.min(1, starIntensity * 1.2), 14.0 + 20.0 * starIntensity);
+      pushVert(v++, 0, 0, 0, 0.55, 0.62, 1.0, Math.min(0.85, starIntensity * 0.8), 28.0 + 18.0 * starIntensity);
+    }
+
+    flushDraw(v, gl.POINTS, 34.0, true);
+  }
+
+  function drawHudAndScope() {
+    hud.clearRect(0, 0, W, H);
+    const rCurrentUm = xBub * r0Um;
+    const vMach = (Math.abs(vBub) * 0.045); // scaled characteristic wall Mach number (~0..3.4x)
+
+    telR.textContent = `${rCurrentUm.toFixed(1)} µm (${xBub.toFixed(2)} R₀)`;
+    telVel.textContent = `${vMach.toFixed(2)} Mach`;
+    telTemp.textContent = `${Math.round(peakTempK).toLocaleString('vi-VN')} K`;
+    if (paAtm >= 1.12) {
+      telGlow.textContent = flashAmp > 0.15 ? 'CHỚP SÁNG Ê-TE E×B ★' : 'Đang nén dọc nền Ê-te';
+      telGlow.style.color = flashAmp > 0.15 ? '#e0e7ff' : '#38bdf8';
+    } else {
+      telGlow.textContent = 'Dưới ngưỡng (Ê-te tĩnh)';
+      telGlow.style.color = '#94a3b8';
+    }
+
+    // Bottom-right Rayleigh-Plesset R(t) & Picosecond Light Flash Oscilloscope
+    const bw = 360, bh = 172;
+    const bx = W - bw - 10, by = H - bh - 44;
+    hud.fillStyle = 'rgba(5, 10, 24, 0.88)';
+    hud.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+    hud.lineWidth = 1;
+    hud.beginPath();
+    hud.roundRect(bx, by, bw, bh, 9);
+    hud.fill();
+    hud.stroke();
+
+    hud.fillStyle = '#e2e8f0';
+    hud.font = '700 11px "Segoe UI", system-ui, sans-serif';
+    hud.fillText('Dao Động Ký R(t) & Bức Xạ Ê-te Ngang L(t)', bx + 12, by + 18);
+
+    const px0 = bx + 14, py0 = by + bh - 26;
+    const pw = bw - 28, ph = bh - 56;
+    hud.strokeStyle = 'rgba(148,163,184,0.28)';
+    hud.beginPath(); hud.moveTo(px0, py0); hud.lineTo(px0 + pw, py0); hud.stroke();
+
+    // Plot R(t) / R0 (Cyan)
+    hud.strokeStyle = '#38bdf8';
+    hud.lineWidth = 2.0;
+    hud.beginPath();
+    for (let i = 0; i < HIST; i++) {
+      const idx = (histPtr + i) % HIST;
+      const px = px0 + (i / (HIST - 1)) * pw;
+      const py = py0 - Math.min(1.0, histR[idx] / 11.0) * ph;
+      if (i === 0) hud.moveTo(px, py); else hud.lineTo(px, py);
+    }
+    hud.stroke();
+
+    // Plot Light Flash Spikes L(t) (Bright Violet-White)
+    hud.strokeStyle = '#e879f9';
+    hud.lineWidth = 2.0;
+    hud.beginPath();
+    for (let i = 0; i < HIST; i++) {
+      const idx = (histPtr + i) % HIST;
+      const px = px0 + (i / (HIST - 1)) * pw;
+      const py = py0 - Math.min(1.0, histL[idx]) * ph;
+      if (i === 0) hud.moveTo(px, py); else hud.lineTo(px, py);
+    }
+    hud.stroke();
+
+    hud.font = '600 9.5px "Segoe UI", system-ui, sans-serif';
+    hud.fillStyle = '#38bdf8'; hud.fillText('━ Sóng dọc R(t) giãn→sập', bx + 14, by + bh - 10);
+    hud.fillStyle = '#e879f9'; hud.fillText('━ Chớp sáng Ê-te ngang L(t)', bx + 180, by + bh - 10);
+  }
+
+  // --- Events ---
+  glCanvas.addEventListener('pointerdown', (e) => {
+    dragActive = true; lastMouseX = e.clientX; lastMouseY = e.clientY;
+    glCanvas.setPointerCapture(e.pointerId);
+  });
+  glCanvas.addEventListener('pointermove', (e) => {
+    if (!dragActive) return;
+    camYaw -= (e.clientX - lastMouseX) * 0.0065;
+    camPitch = Math.max(-0.9, Math.min(1.2, camPitch + (e.clientY - lastMouseY) * 0.0065));
+    lastMouseX = e.clientX; lastMouseY = e.clientY;
+  });
+  glCanvas.addEventListener('pointerup', () => { dragActive = false; });
+  glCanvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    camDist = Math.max(6.5, Math.min(22.0, camDist + e.deltaY * 0.01));
+  }, { passive: false });
+
+  function setPa(val) {
+    paAtm = val;
+    paSlider.value = val.toFixed(2);
+    paVal.textContent = `${val.toFixed(2)} atm`;
+    sbslBtn.classList.toggle('active', val >= 1.15);
+    subBtn.classList.toggle('active', val < 1.15);
+  }
+  sbslBtn.addEventListener('click', () => setPa(1.35));
+  subBtn.addEventListener('click', () => setPa(0.85));
+  slowBtn.addEventListener('click', () => {
+    slowMo = !slowMo;
+    slowBtn.classList.toggle('active', slowMo);
+  });
+  playBtn.addEventListener('click', () => {
+    paused = !paused;
+    playBtn.textContent = paused ? 'Tiếp Tục' : 'Tạm Dừng';
+    playBtn.classList.toggle('active', paused);
+  });
+  paSlider.addEventListener('input', () => setPa(parseFloat(paSlider.value)));
+  r0Slider.addEventListener('input', () => {
+    r0Um = parseFloat(r0Slider.value); r0Val.textContent = `${r0Um.toFixed(1)} µm`;
+  });
+
+  // --- Loop ---
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.disable(gl.DEPTH_TEST);
+
+  // Pre-warm 2 cycles so chart starts full of R(t) & flash spikes!
+  for (let w = 0; w < 140; w++) {
+    stepRayleighPlesset(0.08);
+    histR[histPtr] = xBub;
+    histL[histPtr] = flashAmp;
+    histPtr = (histPtr + 1) % HIST;
+  }
+
+  let lastTs = performance.now();
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.max(0.0, Math.min(0.035, (now - lastTs) / 1000));
+    lastTs = now;
+
+    if (!paused) {
+      const rate = slowMo ? 1.1 : 3.1; // acoustic cycle progression rate
+      stepRayleighPlesset(dt * rate);
+      histR[histPtr] = xBub;
+      histL[histPtr] = flashAmp;
+      histPtr = (histPtr + 1) % HIST;
+
+      for (let i = shocks.length - 1; i >= 0; i--) {
+        shocks[i].r += dt * 4.8;
+        shocks[i].alpha *= Math.exp(-dt * 1.4);
+        if (shocks[i].r > 4.6 || shocks[i].alpha < 0.04) shocks.splice(i, 1);
+      }
+    }
+
+    gl.clearColor(0.008, 0.018, 0.050, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    const mvp = getCameraMatrix();
+    drawScene(mvp);
+    drawHudAndScope();
+
+    frameCount++;
+    if (now - lastFpsTs >= 500) {
+      currentFps = Math.round((frameCount * 1000) / (now - lastFpsTs));
+      frameCount = 0; lastFpsTs = now;
+      statsBadge.textContent = `WebGL | Sonoluminescence ${paAtm.toFixed(2)} atm | ${currentFps} FPS`;
+    }
+  }
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

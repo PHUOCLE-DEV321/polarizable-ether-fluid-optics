@@ -1,0 +1,769 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Galaxy Rotation Curve in Superfluid Ether — Giải Bài Toán Vật Chất Tối (WebGL 3D)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #02040b; color: #e2e8f0;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    user-select: none;
+  }
+  #glCanvas, #hudCanvas {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    display: block;
+  }
+  #hudCanvas { pointer-events: none; }
+
+  .topbar {
+    position: absolute; top: 10px; left: 10px; right: 10px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 9px 13px;
+    background: rgba(5, 9, 22, 0.86);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 10px;
+    backdrop-filter: blur(10px);
+    z-index: 10;
+  }
+  .title-block h1 {
+    font-size: 13.5px; font-weight: 700;
+    background: linear-gradient(90deg, #38bdf8, #fde68a, #f472b6);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .title-block p { font-size: 10.5px; color: #94a3b8; margin-top: 2px; }
+
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  button {
+    background: rgba(15, 23, 42, 0.92); color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 6px; padding: 4px 9px; font-size: 11px; font-weight: 600;
+    cursor: pointer; transition: all 0.14s ease;
+  }
+  button:hover { border-color: #38bdf8; color: #ffffff; }
+  button.active {
+    background: rgba(14, 165, 233, 0.26);
+    border-color: #38bdf8; color: #ffffff;
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.24);
+  }
+  button.danger {
+    border-color: rgba(251, 113, 133, 0.55);
+    color: #fda4af;
+  }
+  button.danger.active {
+    background: rgba(225, 29, 72, 0.28);
+    border-color: #fb7185; color: #ffffff;
+  }
+  .slider-group {
+    display: flex; align-items: center; gap: 5px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-radius: 6px; padding: 3px 7px;
+    font-size: 10.5px; color: #cbd5e1;
+  }
+  .slider-group input[type="range"] { width: 58px; accent-color: #38bdf8; cursor: pointer; }
+
+  .left-panel {
+    position: absolute; left: 10px; bottom: 10px; width: 345px;
+    background: rgba(5, 9, 22, 0.87);
+    border: 1px solid rgba(56, 189, 248, 0.24);
+    border-radius: 10px; padding: 10px 12px;
+    font-size: 11px; line-height: 1.44; color: #cbd5e1;
+    backdrop-filter: blur(10px); z-index: 10;
+  }
+  .left-panel h2 { font-size: 11.5px; color: #38bdf8; margin-bottom: 5px; }
+  .tel-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 5px;
+    margin-top: 6px; padding-top: 6px;
+    border-top: 1px solid rgba(148, 163, 184, 0.16);
+    font-family: Consolas, monospace; font-size: 10.5px;
+  }
+  .tel-box {
+    background: rgba(15, 23, 42, 0.72);
+    border-radius: 5px; padding: 4px 7px;
+  }
+  .tel-lbl { color: #94a3b8; font-size: 9.5px; display: block; }
+  .tel-val { color: #fde68a; font-weight: 700; }
+
+  .bottom-right {
+    position: absolute; right: 10px; bottom: 10px;
+    background: rgba(5, 9, 22, 0.88);
+    border: 1px solid rgba(52, 211, 153, 0.32);
+    border-radius: 8px; padding: 6px 11px;
+    font-family: Consolas, monospace; font-size: 11px; color: #6ee7b7;
+    z-index: 10; pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="glCanvas"></canvas>
+<canvas id="hudCanvas"></canvas>
+
+<div class="topbar">
+  <div class="title-block">
+    <h1>Bài Toán Vật Chất Tối: Đường Cong Quay Thiên Hà Trong Xoáy Siêu Lỏng Ê-te 3D</h1>
+    <p>Kéo xoay 3D · Cuộn zoom · So sánh quỹ đạo sao thực tế: Hấp dẫn Newton thuần (sao bị văng) vs. Xoáy Ê-te (phẳng 220 km/s)</p>
+  </div>
+  <div class="controls">
+    <button class="mode-btn active" data-mode="ether_vortex">Xoáy Siêu Lỏng Ê-te (Không Vật chất tối)</button>
+    <button class="mode-btn" data-mode="newton_eq">Chỉ Newton (Cân bằng Kepler)</button>
+    <button id="cutEtherBtn" class="danger" title="Tắt đột ngột lực giữ Ê-te trong khi sao giữ nguyên vận tốc 220 km/s!">Tắt Đột Ngột Ê-te (Xem Sao Văng!)</button>
+    <button id="resetBtn">Đặt Lại Thiên Hà</button>
+    <button id="playBtn">Tạm Dừng</button>
+    <div class="slider-group">
+      <span>Áp lực Ê-te a₀</span>
+      <input id="a0Slider" type="range" min="0.0" max="2.0" step="0.1" value="1.0" />
+      <span id="a0Val">1.0x</span>
+    </div>
+    <div class="slider-group">
+      <span>Khối lượng M</span>
+      <input id="massSlider" type="range" min="0.5" max="1.8" step="0.1" value="1.0" />
+      <span id="massVal">1.0x</span>
+    </div>
+    <div class="slider-group">
+      <span>Xoáy Γ</span>
+      <input id="vortSlider" type="range" min="0.0" max="2.0" step="0.1" value="1.0" />
+      <span id="vortVal">1.0x</span>
+    </div>
+  </div>
+</div>
+
+<div class="left-panel">
+  <h2>Tại sao thiên hà không cần "Vật chất tối"?</h2>
+  <p>
+    Theo Newton từ khối lượng sao nhìn thấy (<b style="color:#fb7185;">đường đứt nét đỏ</b>), sao ở rìa (30 kpc) chỉ quay ~88 km/s; nếu quay 220 km/s như quan sát thì thiên hà sẽ <b style="color:#fda4af;">văng tan rã</b>. Trong mô hình <b>Xoáy Siêu Lỏng Ê-te</b>, áp suất phonon &amp; dòng xoáy nền (<b style="color:#38bdf8;">a_eff = √(a_N·a₀)</b> ở vùng rìa) giữ đường cong vận tốc luôn phẳng <b style="color:#fde68a;">v ≈ (GMa₀)<sup>1/4</sup></b>.
+  </p>
+  <div class="tel-grid">
+    <div class="tel-box"><span class="tel-lbl">Tốc độ rìa (30 kpc)</span><span class="tel-val" id="telVedge">220 km/s</span></div>
+    <div class="tel-box"><span class="tel-lbl">Newton thuần (30 kpc)</span><span class="tel-val" id="telVnewt" style="color:#fb7185;">88 km/s</span></div>
+    <div class="tel-box"><span class="tel-lbl">Khối lượng "ảo" thay thế</span><span class="tel-val" id="telDarkPct">~84% halo</span></div>
+    <div class="tel-box"><span class="tel-lbl">Trạng thái thiên hà</span><span class="tel-val" id="telState" style="color:#6ee7b7;">Ổn định (Phẳng)</span></div>
+  </div>
+</div>
+
+<div class="bottom-right" id="statsBadge">WebGL | 2000 Stars · 1400 Ether | 60 FPS</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const glCanvas = document.getElementById('glCanvas');
+  const hudCanvas = document.getElementById('hudCanvas');
+  const hud = hudCanvas.getContext('2d');
+  const gl = glCanvas.getContext('webgl', { antialias: true, alpha: false });
+  if (!gl) {
+    alert('WebGL không được hỗ trợ.');
+    return;
+  }
+
+  // UI refs
+  const modeBtns = Array.from(document.querySelectorAll('.mode-btn'));
+  const cutEtherBtn = document.getElementById('cutEtherBtn');
+  const resetBtn = document.getElementById('resetBtn');
+  const playBtn = document.getElementById('playBtn');
+  const a0Slider = document.getElementById('a0Slider');
+  const massSlider = document.getElementById('massSlider');
+  const vortSlider = document.getElementById('vortSlider');
+  const a0Val = document.getElementById('a0Val');
+  const massVal = document.getElementById('massVal');
+  const vortVal = document.getElementById('vortVal');
+  const telVedge = document.getElementById('telVedge');
+  const telVnewt = document.getElementById('telVnewt');
+  const telDarkPct = document.getElementById('telDarkPct');
+  const telState = document.getElementById('telState');
+  const statsBadge = document.getElementById('statsBadge');
+
+  // Physics constants (scaled: 1 unit = 3.0 kpc => r = 10 units = 30 kpc, v_scale to km/s)
+  let simMode = 'ether_vortex'; // ether_vortex | newton_eq | sudden_cut
+  let paused = false;
+  let simTime = 0;
+  let a0Scale = 1.0;
+  let massScale = 1.0;
+  let vortScale = 1.0;
+
+  // Camera
+  let camYaw = 0.48;
+  let camPitch = 0.56;
+  let camDist = 22.5;
+  let dragActive = false;
+  let lastMouseX = 0, lastMouseY = 0;
+
+  // FPS
+  let frameCount = 0;
+  let lastFpsTs = performance.now();
+  let currentFps = 60;
+
+  let W = window.innerWidth, H = window.innerHeight;
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    glCanvas.width = Math.floor(W * dpr);
+    glCanvas.height = Math.floor(H * dpr);
+    hudCanvas.width = Math.floor(W * dpr);
+    hudCanvas.height = Math.floor(H * dpr);
+    hud.setTransform(dpr, 0, 0, dpr, 0, 0);
+    gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // --- Shaders ---
+  const vsSource = `
+    attribute vec3 aPos;
+    attribute vec4 aColor;
+    attribute float aSize;
+    uniform mat4 uMVP;
+    uniform float uPointScale;
+    varying vec4 vColor;
+    void main() {
+      vec4 clip = uMVP * vec4(aPos, 1.0);
+      gl_Position = clip;
+      float w = max(clip.w, 0.5);
+      gl_PointSize = clamp(aSize * uPointScale / w, 1.2, 16.0);
+      vColor = aColor;
+    }
+  `;
+  const fsSource = `
+    precision mediump float;
+    uniform float uIsPoint;
+    varying vec4 vColor;
+    void main() {
+      if (uIsPoint > 0.5) {
+        vec2 c = gl_PointCoord - vec2(0.5);
+        float r2 = dot(c, c);
+        if (r2 > 0.25) discard;
+        float glow = exp(-r2 * 10.5);
+        gl_FragColor = vec4(vColor.rgb, vColor.a * glow);
+      } else {
+        gl_FragColor = vColor;
+      }
+    }
+  `;
+  function compileShader(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    return sh;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vsSource));
+  gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fsSource));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const locPos = gl.getAttribLocation(prog, 'aPos');
+  const locColor = gl.getAttribLocation(prog, 'aColor');
+  const locSize = gl.getAttribLocation(prog, 'aSize');
+  const locMVP = gl.getUniformLocation(prog, 'uMVP');
+  const locPointScale = gl.getUniformLocation(prog, 'uPointScale');
+  const locIsPoint = gl.getUniformLocation(prog, 'uIsPoint');
+  gl.enableVertexAttribArray(locPos);
+  gl.enableVertexAttribArray(locColor);
+  gl.enableVertexAttribArray(locSize);
+
+  const posBuf = gl.createBuffer();
+  const colBuf = gl.createBuffer();
+  const sizeBuf = gl.createBuffer();
+
+  // Matrix math
+  function matPerspective(fovRad, aspect, near, far) {
+    const f = 1.0 / Math.tan(fovRad * 0.5), nf = 1.0 / (near - far);
+    return new Float32Array([f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]);
+  }
+  function matLookAt(eye, center, up) {
+    let zx = eye[0]-center[0], zy = eye[1]-center[1], zz = eye[2]-center[2];
+    let len = Math.hypot(zx, zy, zz) || 1; zx /= len; zy /= len; zz /= len;
+    let xx = up[1]*zz - up[2]*zy, xy = up[2]*zx - up[0]*zz, xz = up[0]*zy - up[1]*zx;
+    len = Math.hypot(xx, xy, xz) || 1; xx /= len; xy /= len; xz /= len;
+    const yx = zy*xz - zz*xy, yy = zz*xx - zx*xz, yz = zx*xy - zy*xx;
+    return new Float32Array([
+      xx,yx,zx,0, xy,yy,zy,0, xz,yz,zz,0,
+      -(xx*eye[0]+xy*eye[1]+xz*eye[2]), -(yx*eye[0]+yy*eye[1]+yz*eye[2]), -(zx*eye[0]+zy*eye[1]+zz*eye[2]), 1
+    ]);
+  }
+  function matMul(a, b) {
+    const out = new Float32Array(16);
+    for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++)
+      out[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+    return out;
+  }
+  function getCameraMatrix() {
+    const ex = camDist * Math.cos(camPitch) * Math.sin(camYaw);
+    const ey = camDist * Math.sin(camPitch);
+    const ez = camDist * Math.cos(camPitch) * Math.cos(camYaw);
+    return matMul(matPerspective(42 * Math.PI / 180, W / Math.max(H, 1), 0.2, 160.0), matLookAt([ex, ey, ez], [0, -0.3, 0], [0, 1, 0]));
+  }
+
+  // --- Galactic Visible Baryonic Mass + Superfluid Ether Gravity ---
+  // Units: r in [0.1 .. 10.5] sim units (~ 0.3 .. 31.5 kpc). Velocity scaled: v_sim = 1.0 => 110 km/s
+  const G_BAR = 7.2; // Visible stellar+gas disk+bulge strength
+  const R_BULGE = 1.35; // Hernquist+disk scale (~4 kpc)
+  const A0_BASE = 1.78; // Critical superfluid ether transition acceleration (~1.2e-10 m/s^2 scaled)
+  const V_TO_KMS = 118.0;
+
+  function newtonAccelMag(r) {
+    // Visible Hernquist-like baryonic mass profile: M(r) = M_tot * r^2 / (r + R_BULGE)^2
+    // So g_N(r) = G * M_tot / (r + R_BULGE)^2 (smooth at r=0, Keplerian 1/r^2 at large r!)
+    const denom = r + R_BULGE;
+    return (G_BAR * massScale) / (denom * denom);
+  }
+
+  function effectiveAccelMag(r, allowEther) {
+    const aN = newtonAccelMag(r);
+    if (!allowEther || a0Scale <= 0.001) return aN;
+    const a0 = A0_BASE * a0Scale;
+    // Superfluid ether phonon + vortex tension interpolation: a_eff = 0.5*aN + sqrt(0.25*aN^2 + aN*a0)
+    // Large r: aN ~ GM/r^2 => a_eff -> sqrt(GM*a0)/r => v = sqrt(r*a_eff) -> (GM*a0)^(1/4) = CONST!
+    return 0.5 * aN + Math.sqrt(0.25 * aN * aN + aN * a0);
+  }
+
+  function evalCircularSpeed(r, allowEther) {
+    return Math.sqrt(r * effectiveAccelMag(r, allowEther));
+  }
+
+  // --- 2,000 Galaxy Stars (Integrated dynamically by Symplectic Euler!) ---
+  const N_STARS = 2000;
+  const sPos = new Float32Array(N_STARS * 3);
+  const sVel = new Float32Array(N_STARS * 3);
+  const sCol = new Float32Array(N_STARS * 3);
+  const sSize = new Float32Array(N_STARS);
+
+  function initGalaxy(useNewtonOnly) {
+    simTime = 0;
+    const allowEther = !useNewtonOnly;
+    for (let i = 0; i < N_STARS; i++) {
+      // Exponential radial distribution + 2 spiral density arms
+      const u = Math.random();
+      let r;
+      if (i < 340) {
+        // Luminous core bulge
+        r = 0.12 + Math.pow(Math.random(), 1.4) * 1.45;
+      } else {
+        r = 0.8 + Math.pow(u, 0.82) * 9.2;
+      }
+      const arm = i % 2;
+      const spiralTwist = r * 0.62;
+      const spread = (i < 340) ? Math.random() * Math.PI * 2 : (Math.random() - 0.5) * (0.45 + 0.06 * r);
+      const theta = (arm * Math.PI) + spiralTwist + spread;
+
+      const x = r * Math.cos(theta);
+      const z = r * Math.sin(theta);
+      const thickness = (i < 340) ? 0.42 : (0.14 + 0.02 * r);
+      const y = (Math.random() - 0.5) * thickness * 2.0;
+
+      sPos[i * 3] = x; sPos[i * 3 + 1] = y; sPos[i * 3 + 2] = z;
+
+      // Tangential speed matching circular equilibrium in the chosen initial mode (CCW swirl)
+      const vCirc = evalCircularSpeed(r, allowEther) * (0.97 + 0.06 * Math.random());
+      // Tangent unit (-sin theta, 0, cos theta)
+      sVel[i * 3]     = -Math.sin(theta) * vCirc;
+      sVel[i * 3 + 1] = (Math.random() - 0.5) * 0.03;
+      sVel[i * 3 + 2] =  Math.cos(theta) * vCirc;
+
+      // Star color: golden core -> blue-white spiral arms -> pink HII nebulae pockets
+      if (r < 1.65) {
+        sCol[i * 3] = 1.0; sCol[i * 3 + 1] = 0.84; sCol[i * 3 + 2] = 0.52;
+        sSize[i] = 3.2 + Math.random() * 2.2;
+      } else if (i % 13 === 0) {
+        sCol[i * 3] = 1.0; sCol[i * 3 + 1] = 0.45; sCol[i * 3 + 2] = 0.72;
+        sSize[i] = 4.2 + Math.random() * 1.8;
+      } else {
+        const edgeFade = Math.min(1, r / 9.5);
+        sCol[i * 3] = 0.58 + 0.3 * (1 - edgeFade);
+        sCol[i * 3 + 1] = 0.78 + 0.16 * edgeFade;
+        sCol[i * 3 + 2] = 1.0;
+        sSize[i] = 2.6 + Math.random() * 1.8;
+      }
+    }
+  }
+  initGalaxy(false);
+
+  function stepStars(dt) {
+    const allowEther = (simMode === 'ether_vortex');
+    const sub = 2;
+    const h = dt / sub;
+    for (let s = 0; s < sub; s++) {
+      for (let i = 0; i < N_STARS; i++) {
+        const idx = i * 3;
+        const x = sPos[idx], y = sPos[idx + 1], z = sPos[idx + 2];
+        const r = Math.hypot(x, y, z) + 0.05;
+        const aMag = effectiveAccelMag(r, allowEther);
+        const ax = -(aMag / r) * x;
+        const ay = -(aMag / r) * y - 0.28 * y; // vertical disk restoring force
+        const az = -(aMag / r) * z;
+
+        sVel[idx]     += ax * h;
+        sVel[idx + 1] += ay * h;
+        sVel[idx + 2] += az * h;
+        sPos[idx]     += sVel[idx] * h;
+        sPos[idx + 1] += sVel[idx + 1] * h;
+        sPos[idx + 2] += sVel[idx + 2] * h;
+      }
+    }
+  }
+
+  // --- 1,400 Swirling Superfluid Ether Halo Tracers ---
+  const N_ETHER = 1400;
+  const ePos = new Float32Array(N_ETHER * 3);
+  const ePrev = new Float32Array(N_ETHER * 3);
+  const eAge = new Float32Array(N_ETHER);
+
+  function spawnEther(i, init) {
+    const r = 0.6 + Math.random() * 10.6;
+    const th = Math.random() * Math.PI * 2;
+    const y = (Math.random() - 0.5) * 2.2 - 0.35;
+    ePos[i * 3] = r * Math.cos(th);
+    ePos[i * 3 + 1] = y;
+    ePos[i * 3 + 2] = r * Math.sin(th);
+    ePrev[i * 3] = ePos[i * 3]; ePrev[i * 3 + 1] = y; ePrev[i * 3 + 2] = ePos[i * 3 + 2];
+    eAge[i] = init ? Math.random() * 3.5 : 0.0;
+  }
+  for (let i = 0; i < N_ETHER; i++) spawnEther(i, true);
+
+  function stepEther(dt) {
+    const activeVort = (simMode === 'ether_vortex') ? vortScale : 0.0;
+    for (let i = 0; i < N_ETHER; i++) {
+      const idx = i * 3;
+      const x = ePos[idx], y = ePos[idx + 1], z = ePos[idx + 2];
+      ePrev[idx] = x; ePrev[idx + 1] = y; ePrev[idx + 2] = z;
+      const r = Math.hypot(x, z) + 0.1;
+      // Flat superfluid vortex speed v_theta ~ const at large r + gentle inward Lagally drift
+      const vSwirl = evalCircularSpeed(r, simMode === 'ether_vortex') * (0.55 + 0.45 * activeVort);
+      const vIn = -0.22 * Math.sqrt(massScale) / Math.sqrt(r + 0.8);
+      const vx = (-z / r) * vSwirl + (x / r) * vIn;
+      const vz = ( x / r) * vSwirl + (z / r) * vIn;
+      const vy = -0.18 * (y + 0.35);
+
+      ePos[idx]     = x + vx * dt;
+      ePos[idx + 1] = y + vy * dt;
+      ePos[idx + 2] = z + vz * dt;
+      eAge[i] += dt;
+      if (r < 0.35 || r > 12.2 || eAge[i] > 4.5) spawnEther(i, false);
+    }
+  }
+
+  // Dynamic WebGL buffers
+  const MAX_VERTS = 16000;
+  const posArr = new Float32Array(MAX_VERTS * 3);
+  const colArr = new Float32Array(MAX_VERTS * 4);
+  const sizeArr = new Float32Array(MAX_VERTS);
+  function pushVert(idx, x, y, z, r, g, b, a, sz) {
+    posArr[idx*3]=x; posArr[idx*3+1]=y; posArr[idx*3+2]=z;
+    colArr[idx*4]=r; colArr[idx*4+1]=g; colArr[idx*4+2]=b; colArr[idx*4+3]=a;
+    sizeArr[idx]=sz;
+  }
+  function flushDraw(count, drawMode, pointScale, isPoint) {
+    if (count <= 0) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, posArr.subarray(0, count * 3), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, colBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, colArr.subarray(0, count * 4), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locColor, 4, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, sizeBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, sizeArr.subarray(0, count), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locSize, 1, gl.FLOAT, false, 0, 0);
+    gl.uniform1f(locPointScale, pointScale);
+    gl.uniform1f(locIsPoint, isPoint ? 1.0 : 0.0);
+    gl.drawArrays(drawMode, 0, count);
+  }
+
+  function drawScene(mvp) {
+    gl.uniformMatrix4fv(locMVP, false, mvp);
+
+    // 1. LINE PASS: Ether Vortex Flow Streaks + Reference Radius Rings (10, 20, 30 kpc)
+    let v = 0;
+    if (simMode === 'ether_vortex' || vortScale > 0.05) {
+      const eAlpha = simMode === 'ether_vortex' ? 0.45 : 0.12;
+      for (let i = 0; i < N_ETHER; i++) {
+        const idx = i * 3;
+        const x = ePos[idx], y = ePos[idx+1], z = ePos[idx+2];
+        const dx = x - ePrev[idx], dy = y - ePrev[idx+1], dz = z - ePrev[idx+2];
+        const d = Math.hypot(dx, dy, dz);
+        if (d > 0.8 || d < 1e-4) continue;
+        const fade = Math.min(1.0, eAge[i] * 2.0) * (1.0 - Math.max(0, eAge[i] - 3.6));
+        pushVert(v++, x - dx * 3.2, y - dy * 3.2, z - dz * 3.2, 0.14, 0.72, 0.98, 0.05 * fade, 1);
+        pushVert(v++, x, y, z, 0.22, 0.86, 1.0, eAlpha * fade, 1);
+      }
+    }
+    // Reference concentric galactic rings (10, 20, 30 kpc => r = 3.33, 6.67, 10.0)
+    for (const rRing of [3.33, 6.67, 10.0]) {
+      const segs = 64;
+      for (let k = 0; k < segs; k++) {
+        const a0 = (k / segs) * Math.PI * 2, a1 = ((k + 1) / segs) * Math.PI * 2;
+        pushVert(v++, Math.cos(a0)*rRing, -1.35, Math.sin(a0)*rRing, 0.35, 0.55, 0.82, 0.22, 1);
+        pushVert(v++, Math.cos(a1)*rRing, -1.35, Math.sin(a1)*rRing, 0.35, 0.55, 0.82, 0.22, 1);
+      }
+    }
+    flushDraw(v, gl.LINES, 1.0, false);
+
+    // 2. POINT PASS: Ether Pressure Funnel Floor + 2,000 Galaxy Stars + Core Halo
+    v = 0;
+    // Logarithmic Ether Pressure Well at base (showing deep wide potential vs narrow Keplerian Newton well!)
+    const GN = 44;
+    const span = 21.0;
+    const allowE = (simMode === 'ether_vortex');
+    for (let iz = 0; iz < GN; iz++) {
+      const z = (iz / (GN - 1) - 0.5) * span;
+      for (let ix = 0; ix < GN; ix++) {
+        const x = (ix / (GN - 1) - 0.5) * span;
+        const r = Math.hypot(x, z);
+        if (r > 10.6) continue;
+        // Effective pressure well depth = integral of a_eff (logarithmic in Ether vs shallow 1/r in Newton!)
+        const depth = allowE
+          ? 0.95 * Math.log(1.0 + (r + 1.1)) + 1.4 / (r + 1.35)
+          : 2.2 / (r + 1.35);
+        const yWell = -1.65 - (allowE ? (3.4 - depth * 0.72) : depth * 1.15);
+        const glow = Math.min(1.0, 1.8 / (r + 1.6));
+        pushVert(
+          v++, x, yWell, z,
+          allowE ? (0.14 + 0.35 * glow) : (0.55 * glow + 0.18),
+          allowE ? (0.48 + 0.38 * glow) : 0.24,
+          allowE ? (0.85 + 0.15 * glow) : 0.42,
+          0.22 + 0.34 * glow,
+          2.6 + 1.4 * glow
+        );
+      }
+    }
+
+    // 2,000 Dynamic Galaxy Stars
+    for (let i = 0; i < N_STARS; i++) {
+      const idx = i * 3;
+      const x = sPos[idx], y = sPos[idx+1], z = sPos[idx+2];
+      const r = Math.hypot(x, z);
+      const speedRatio = Math.hypot(sVel[idx], sVel[idx+2]) / Math.max(0.2, evalCircularSpeed(r, true));
+      // Tint escaping stars slightly reddish if flying outward under sudden_cut!
+      const escaping = simMode === 'sudden_cut' && r > 4.0 ? Math.min(1, (r - 4.0) / 8.0) : 0.0;
+      pushVert(
+        v++, x, y, z,
+        Math.min(1, sCol[idx] + escaping * 0.45),
+        sCol[idx+1] * (1.0 - escaping * 0.35),
+        sCol[idx+2] * (1.0 - escaping * 0.55),
+        0.92,
+        sSize[i]
+      );
+    }
+    // Bright galactic core glow
+    pushVert(v++, 0, 0, 0, 1.0, 0.94, 0.75, 0.95, 16.0);
+    flushDraw(v, gl.POINTS, 38.0, true);
+  }
+
+  // --- Live Galaxy Rotation Curve Chart & Telemetry ---
+  function drawRotationCurveAndTelemetry() {
+    hud.clearRect(0, 0, W, H);
+
+    // Compute live star binned circular velocity across r in [0..10] (0..30 kpc)
+    const BINS = 12;
+    const binSum = new Float64Array(BINS);
+    const binCnt = new Int32Array(BINS);
+    let edgeSum = 0, edgeCnt = 0;
+    for (let i = 0; i < N_STARS; i++) {
+      const idx = i * 3;
+      const x = sPos[idx], z = sPos[idx + 2];
+      const r = Math.hypot(x, z);
+      const vx = sVel[idx], vz = sVel[idx + 2];
+      // Tangential velocity magnitude
+      const vTang = Math.abs((-z * vx + x * vz) / Math.max(r, 0.05)) * V_TO_KMS;
+      const b = Math.min(BINS - 1, Math.floor((r / 10.5) * BINS));
+      binSum[b] += vTang;
+      binCnt[b]++;
+      if (r >= 8.2 && r <= 11.5) {
+        edgeSum += vTang; edgeCnt++;
+      }
+    }
+
+    const vEdgeKms = edgeCnt ? (edgeSum / edgeCnt) : evalCircularSpeed(10.0, simMode === 'ether_vortex') * V_TO_KMS;
+    const vNewt30 = evalCircularSpeed(10.0, false) * V_TO_KMS;
+    const vObs30 = evalCircularSpeed(10.0, true) * V_TO_KMS;
+    const darkFraction = Math.max(0, 1.0 - Math.pow(vNewt30 / Math.max(vObs30, 1), 2)) * 100;
+
+    telVedge.textContent = `${vEdgeKms.toFixed(0)} km/s`;
+    telVnewt.textContent = `${vNewt30.toFixed(0)} km/s`;
+    telDarkPct.textContent = `~${darkFraction.toFixed(0)}% halo ẩn`;
+    if (simMode === 'ether_vortex') {
+      telState.textContent = 'Ổn định (Đường cong phẳng)';
+      telState.style.color = '#6ee7b7';
+    } else if (simMode === 'newton_eq') {
+      telState.textContent = 'Giảm Kepler (Thiếu lực!)';
+      telState.style.color = '#fbbf24';
+    } else {
+      telState.textContent = 'Văng sao ra rìa!';
+      telState.style.color = '#fb7185';
+    }
+
+    // Draw Rotation Curve Plot in bottom-right above statsBadge
+    const bw = 340, bh = 185;
+    const bx = W - bw - 10, by = H - bh - 44;
+    hud.fillStyle = 'rgba(5, 9, 22, 0.88)';
+    hud.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+    hud.lineWidth = 1;
+    hud.beginPath();
+    hud.roundRect(bx, by, bw, bh, 9);
+    hud.fill();
+    hud.stroke();
+
+    hud.fillStyle = '#e2e8f0';
+    hud.font = '700 11px "Segoe UI", system-ui, sans-serif';
+    hud.fillText('Đường Cong Quay Thiên Hà v(r) [0 – 30 kpc]', bx + 12, by + 18);
+
+    const px0 = bx + 38, py0 = by + bh - 26;
+    const pw = bw - 54, ph = bh - 54;
+
+    // Axes
+    hud.strokeStyle = 'rgba(148, 163, 184, 0.35)';
+    hud.lineWidth = 1;
+    hud.beginPath();
+    hud.moveTo(px0, by + 28); hud.lineTo(px0, py0); hud.lineTo(px0 + pw, py0);
+    hud.stroke();
+
+    hud.font = '600 9.5px Consolas, monospace';
+    hud.fillStyle = '#94a3b8';
+    hud.fillText('300', bx + 8, by + 34);
+    hud.fillText('150', bx + 8, py0 - ph * 0.5 + 3);
+    hud.fillText('0', bx + 20, py0 + 3);
+    hud.fillText('10 kpc', px0 + pw * 0.33 - 14, py0 + 13);
+    hud.fillText('20', px0 + pw * 0.67 - 6, py0 + 13);
+    hud.fillText('30 kpc', px0 + pw - 28, py0 + 13);
+
+    const yMax = 300.0;
+    const plotTheory = (allowE, color, dashed) => {
+      hud.save();
+      hud.strokeStyle = color;
+      hud.lineWidth = 1.9;
+      if (dashed) hud.setLineDash([5, 4]);
+      hud.beginPath();
+      for (let i = 0; i <= 40; i++) {
+        const r = 0.25 + (i / 40) * 9.75;
+        const vKms = evalCircularSpeed(r, allowE) * V_TO_KMS;
+        const px = px0 + (r / 10.0) * pw;
+        const py = py0 - Math.min(1.0, vKms / yMax) * ph;
+        if (i === 0) hud.moveTo(px, py); else hud.lineTo(px, py);
+      }
+      hud.stroke();
+      hud.restore();
+    };
+
+    // Gold dashed = SPARC flat target (~220 km/s)
+    plotTheory(true, '#fde047', true);
+    // Red dashed = Newtonian visible matter only (~88 km/s at edge)
+    plotTheory(false, '#fb7185', true);
+
+    // Solid Cyan = Measured live stars in the 3D simulation!
+    hud.strokeStyle = '#38bdf8';
+    hud.lineWidth = 2.4;
+    hud.beginPath();
+    let started = false;
+    for (let b = 0; b < BINS; b++) {
+      if (binCnt[b] === 0) continue;
+      const rMid = ((b + 0.5) / BINS) * 10.5;
+      if (rMid > 10.2) continue;
+      const vAvg = binSum[b] / binCnt[b];
+      const px = px0 + (rMid / 10.0) * pw;
+      const py = py0 - Math.min(1.0, vAvg / yMax) * ph;
+      if (!started) { hud.moveTo(px, py); started = true; }
+      else hud.lineTo(px, py);
+    }
+    hud.stroke();
+
+    // Legend top-right inside chart
+    hud.font = '600 9.5px "Segoe UI", system-ui, sans-serif';
+    hud.fillStyle = '#fde047'; hud.fillText('-- Quan sát phẳng', bx + bw - 115, by + 35);
+    hud.fillStyle = '#38bdf8'; hud.fillText('━ Mô phỏng 3D', bx + bw - 115, by + 48);
+    hud.fillStyle = '#fb7185'; hud.fillText('-- Newton thuần', bx + bw - 115, by + 61);
+  }
+
+  // --- Interaction ---
+  glCanvas.addEventListener('pointerdown', (e) => {
+    dragActive = true; lastMouseX = e.clientX; lastMouseY = e.clientY;
+    glCanvas.setPointerCapture(e.pointerId);
+  });
+  glCanvas.addEventListener('pointermove', (e) => {
+    if (!dragActive) return;
+    camYaw -= (e.clientX - lastMouseX) * 0.0065;
+    camPitch = Math.max(-0.2, Math.min(1.42, camPitch + (e.clientY - lastMouseY) * 0.0065));
+    lastMouseX = e.clientX; lastMouseY = e.clientY;
+  });
+  glCanvas.addEventListener('pointerup', () => { dragActive = false; });
+  glCanvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    camDist = Math.max(9.0, Math.min(42.0, camDist + e.deltaY * 0.015));
+  }, { passive: false });
+
+  modeBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      simMode = btn.dataset.mode;
+      modeBtns.forEach(b => b.classList.toggle('active', b === btn));
+      cutEtherBtn.classList.remove('active');
+      initGalaxy(simMode === 'newton_eq');
+    });
+  });
+
+  cutEtherBtn.addEventListener('click', () => {
+    // Keep current 220 km/s star velocities intact, switch physics suddenly to Newton-only!
+    simMode = 'sudden_cut';
+    modeBtns.forEach(b => b.classList.remove('active'));
+    cutEtherBtn.classList.add('active');
+  });
+
+  resetBtn.addEventListener('click', () => {
+    simMode = 'ether_vortex';
+    modeBtns.forEach(b => b.classList.toggle('active', b.dataset.mode === 'ether_vortex'));
+    cutEtherBtn.classList.remove('active');
+    initGalaxy(false);
+  });
+
+  playBtn.addEventListener('click', () => {
+    paused = !paused;
+    playBtn.textContent = paused ? 'Tiếp Tục' : 'Tạm Dừng';
+    playBtn.classList.toggle('active', paused);
+  });
+
+  a0Slider.addEventListener('input', () => {
+    a0Scale = parseFloat(a0Slider.value); a0Val.textContent = a0Scale.toFixed(1) + 'x';
+  });
+  massSlider.addEventListener('input', () => {
+    massScale = parseFloat(massSlider.value); massVal.textContent = massScale.toFixed(1) + 'x';
+  });
+  vortSlider.addEventListener('input', () => {
+    vortScale = parseFloat(vortSlider.value); vortVal.textContent = vortScale.toFixed(1) + 'x';
+  });
+
+  // --- Loop ---
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.disable(gl.DEPTH_TEST);
+
+  let lastTs = performance.now();
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.max(0.0, Math.min(0.035, (now - lastTs) / 1000));
+    lastTs = now;
+
+    if (!paused) {
+      simTime += dt;
+      stepStars(dt * 0.9);
+      stepEther(dt * 0.9);
+    }
+
+    gl.clearColor(0.008, 0.016, 0.044, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    const mvp = getCameraMatrix();
+    drawScene(mvp);
+    drawRotationCurveAndTelemetry();
+
+    frameCount++;
+    if (now - lastFpsTs >= 500) {
+      currentFps = Math.round((frameCount * 1000) / (now - lastFpsTs));
+      frameCount = 0; lastFpsTs = now;
+      const modeText = simMode === 'ether_vortex' ? 'Xoáy Ê-te' : (simMode === 'newton_eq' ? 'Newton Thuần' : 'Mất Ê-te (Văng Sao)');
+      statsBadge.textContent = `WebGL | ${modeText} | ${currentFps} FPS`;
+    }
+  }
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

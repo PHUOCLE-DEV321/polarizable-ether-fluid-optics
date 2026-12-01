@@ -1,0 +1,925 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>3D WebGL Ether Light Wave — Transverse Shear, Refraction &amp; Interference</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #040812; color: #e2e8f0;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    user-select: none;
+  }
+  #glCanvas, #hudCanvas {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    display: block;
+  }
+  #hudCanvas { pointer-events: none; }
+  .topbar {
+    position: absolute; top: 12px; left: 12px; right: 12px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; padding: 10px 14px;
+    background: rgba(7, 13, 28, 0.84);
+    border: 1px solid rgba(56, 189, 248, 0.25);
+    border-radius: 10px;
+    backdrop-filter: blur(8px);
+    z-index: 10;
+  }
+  .title-block h1 {
+    font-size: 14px; font-weight: 700; color: #38bdf8; letter-spacing: 0.2px;
+  }
+  .title-block p {
+    font-size: 11px; color: #94a3b8; margin-top: 2px;
+  }
+  .controls {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
+  }
+  button {
+    background: rgba(15, 23, 42, 0.92); color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 7px; padding: 5px 10px; font-size: 11.5px; font-weight: 600;
+    cursor: pointer; transition: all 0.14s ease;
+  }
+  button:hover { border-color: #38bdf8; color: #f8fafc; }
+  button.active {
+    background: rgba(14, 165, 233, 0.24);
+    border-color: #38bdf8; color: #ffffff;
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.25);
+  }
+  .slider-group {
+    display: flex; align-items: center; gap: 6px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-radius: 7px; padding: 4px 8px;
+    font-size: 11px; color: #cbd5e1;
+  }
+  .slider-group input[type="range"] {
+    width: 72px; accent-color: #38bdf8; cursor: pointer;
+  }
+  .bottom-left {
+    position: absolute; left: 12px; bottom: 12px; max-width: 470px;
+    background: rgba(7, 13, 28, 0.84);
+    border: 1px solid rgba(56, 189, 248, 0.22);
+    border-radius: 10px; padding: 10px 13px;
+    font-size: 11.5px; line-height: 1.48; color: #cbd5e1;
+    backdrop-filter: blur(8px); z-index: 10; pointer-events: none;
+  }
+  .bottom-left b { color: #38bdf8; }
+  .bottom-left .eq { color: #fde68a; font-family: Consolas, monospace; font-size: 11px; }
+  .bottom-right {
+    position: absolute; right: 12px; bottom: 12px;
+    background: rgba(7, 13, 28, 0.86);
+    border: 1px solid rgba(52, 211, 153, 0.3);
+    border-radius: 8px; padding: 7px 12px;
+    font-family: Consolas, monospace; font-size: 11.5px; color: #6ee7b7;
+    z-index: 10; pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="glCanvas"></canvas>
+<canvas id="hudCanvas"></canvas>
+
+<div class="topbar">
+  <div class="title-block">
+    <h1>WebGL 3D Elastic Ether Light — Ánh Sáng Như Sóng Đàn Hồi Trong Biển Ê-te</h1>
+    <p>Kéo chuột để xoay góc 3D · Cuộn để zoom · Click lên mặt Ê-te để thả xung ánh sáng</p>
+  </div>
+  <div class="controls">
+    <button class="mode-btn active" data-mode="em_shear">Sóng Ngang E×B 3D</button>
+    <button class="mode-btn" data-mode="lens">Thấu Kính Chiết Suất</button>
+    <button class="mode-btn" data-mode="double_slit">Giao Thoa Hai Khe</button>
+    <button class="mode-btn" data-mode="wind">Gió Ê-te (Fizeau)</button>
+    <button id="polBtn" title="Chuyển phân cực thẳng / tròn">Phân Cực: Thẳng</button>
+    <button id="pulseBtn">Phát Xung</button>
+    <button id="playBtn">Tạm Dừng</button>
+    <div class="slider-group">
+      <span>Tần số ω</span>
+      <input id="freqSlider" type="range" min="0.5" max="2.4" step="0.1" value="1.2" />
+      <span id="freqVal">1.2x</span>
+    </div>
+    <div class="slider-group">
+      <span>Độ cứng Gₐ</span>
+      <input id="stiffSlider" type="range" min="0.6" max="1.6" step="0.05" value="1.0" />
+      <span id="stiffVal">1.00</span>
+    </div>
+  </div>
+</div>
+
+<div class="bottom-left" id="infoCard">
+  <b>Sóng Ngang Đàn Hồi Ê-te (Maxwell–MacCullagh):</b> Ánh sáng là dao động cắt ngang của môi trường Ê-te đàn hồi phẳng với vận tốc pha <span class="eq">c₀ = √(Gₐ / ρ₀)</span>. Vector điện trường cắt ngang <b>E</b> (xanh lam) và từ trường xoáy trực giao <b>B</b> (vàng cam) lan truyền đồng pha dọc trục truyền sóng.
+</div>
+
+<div class="bottom-right" id="statsBadge">WebGL | Mode: Sóng Ngang E×B 3D | 60 FPS</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const glCanvas = document.getElementById('glCanvas');
+  const hudCanvas = document.getElementById('hudCanvas');
+  const hud = hudCanvas.getContext('2d');
+  const gl = glCanvas.getContext('webgl', { antialias: true, alpha: false });
+  if (!gl) {
+    alert('WebGL không được hỗ trợ trên trình duyệt này.');
+    return;
+  }
+
+  // UI elements
+  const modeBtns = Array.from(document.querySelectorAll('.mode-btn'));
+  const polBtn = document.getElementById('polBtn');
+  const pulseBtn = document.getElementById('pulseBtn');
+  const playBtn = document.getElementById('playBtn');
+  const freqSlider = document.getElementById('freqSlider');
+  const stiffSlider = document.getElementById('stiffSlider');
+  const freqVal = document.getElementById('freqVal');
+  const stiffVal = document.getElementById('stiffVal');
+  const infoCard = document.getElementById('infoCard');
+  const statsBadge = document.getElementById('statsBadge');
+
+  // Simulation state
+  let mode = 'em_shear'; // em_shear | lens | double_slit | wind
+  let circularPol = false;
+  let paused = false;
+  let simTime = 0;
+  let freqScale = 1.2;
+  let stiffScale = 1.0;
+
+  // Camera spherical orbit
+  let camYaw = 0.58;
+  let camPitch = 0.44;
+  let camDist = 14.8;
+  let dragActive = false;
+  let dragMoved = false;
+  let lastMouseX = 0;
+  let lastMouseY = 0;
+
+  // Frame counter
+  let frameCount = 0;
+  let lastFpsTs = performance.now();
+  let currentFps = 60;
+
+  // Viewport resize
+  let W = window.innerWidth;
+  let H = window.innerHeight;
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    glCanvas.width = Math.floor(W * dpr);
+    glCanvas.height = Math.floor(H * dpr);
+    hudCanvas.width = Math.floor(W * dpr);
+    hudCanvas.height = Math.floor(H * dpr);
+    hud.setTransform(dpr, 0, 0, dpr, 0, 0);
+    gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // --- WebGL Shaders ---
+  const vsSource = `
+    attribute vec3 aPos;
+    attribute vec4 aColor;
+    attribute float aSize;
+    uniform mat4 uMVP;
+    uniform float uPointScale;
+    varying vec4 vColor;
+    void main() {
+      vec4 clip = uMVP * vec4(aPos, 1.0);
+      gl_Position = clip;
+      float w = max(clip.w, 0.5);
+      gl_PointSize = clamp(aSize * uPointScale / w, 1.2, 18.0);
+      vColor = aColor;
+    }
+  `;
+  const fsSource = `
+    precision mediump float;
+    uniform float uIsPoint;
+    varying vec4 vColor;
+    void main() {
+      if (uIsPoint > 0.5) {
+        vec2 c = gl_PointCoord - vec2(0.5);
+        float r2 = dot(c, c);
+        if (r2 > 0.25) discard;
+        float glow = exp(-r2 * 11.0);
+        gl_FragColor = vec4(vColor.rgb, vColor.a * glow);
+      } else {
+        gl_FragColor = vColor;
+      }
+    }
+  `;
+
+  function compileShader(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      console.error(gl.getShaderInfoLog(sh));
+    }
+    return sh;
+  }
+
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vsSource));
+  gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fsSource));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const locPos = gl.getAttribLocation(prog, 'aPos');
+  const locColor = gl.getAttribLocation(prog, 'aColor');
+  const locSize = gl.getAttribLocation(prog, 'aSize');
+  const locMVP = gl.getUniformLocation(prog, 'uMVP');
+  const locPointScale = gl.getUniformLocation(prog, 'uPointScale');
+  const locIsPoint = gl.getUniformLocation(prog, 'uIsPoint');
+
+  gl.enableVertexAttribArray(locPos);
+  gl.enableVertexAttribArray(locColor);
+  gl.enableVertexAttribArray(locSize);
+
+  const posBuf = gl.createBuffer();
+  const colBuf = gl.createBuffer();
+  const sizeBuf = gl.createBuffer();
+
+  // --- Minimal 4x4 Matrix Math ---
+  function matPerspective(fovRad, aspect, near, far) {
+    const f = 1.0 / Math.tan(fovRad * 0.5);
+    const nf = 1.0 / (near - far);
+    return new Float32Array([
+      f / aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) * nf, -1,
+      0, 0, (2 * far * near) * nf, 0
+    ]);
+  }
+  function matLookAt(eye, center, up) {
+    let zx = eye[0] - center[0], zy = eye[1] - center[1], zz = eye[2] - center[2];
+    let len = Math.hypot(zx, zy, zz) || 1;
+    zx /= len; zy /= len; zz /= len;
+    let xx = up[1] * zz - up[2] * zy;
+    let xy = up[2] * zx - up[0] * zz;
+    let xz = up[0] * zy - up[1] * zx;
+    len = Math.hypot(xx, xy, xz) || 1;
+    xx /= len; xy /= len; xz /= len;
+    const yx = zy * xz - zz * xy;
+    const yy = zz * xx - zx * xz;
+    const yz = zx * xy - zy * xx;
+    return new Float32Array([
+      xx, yx, zx, 0,
+      xy, yy, zy, 0,
+      xz, yz, zz, 0,
+      -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
+      -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
+      -(zx * eye[0] + zy * eye[1] + zz * eye[2]),
+      1
+    ]);
+  }
+  function matMul(a, b) {
+    const out = new Float32Array(16);
+    for (let c = 0; c < 4; c++) {
+      for (let r = 0; r < 4; r++) {
+        out[c * 4 + r] =
+          a[0 * 4 + r] * b[c * 4 + 0] +
+          a[1 * 4 + r] * b[c * 4 + 1] +
+          a[2 * 4 + r] * b[c * 4 + 2] +
+          a[3 * 4 + r] * b[c * 4 + 3];
+      }
+    }
+    return out;
+  }
+
+  function getCameraMatrix() {
+    const ex = camDist * Math.cos(camPitch) * Math.sin(camYaw);
+    const ey = camDist * Math.sin(camPitch);
+    const ez = camDist * Math.cos(camPitch) * Math.cos(camYaw);
+    const proj = matPerspective(42 * Math.PI / 180, W / Math.max(H, 1), 0.2, 120.0);
+    const view = matLookAt([ex, ey, ez], [0, 0, 0], [0, 1, 0]);
+    return { mvp: matMul(proj, view), eye: [ex, ey, ez] };
+  }
+
+  function projectToScreen(x, y, z, mvp) {
+    const cx = mvp[0]*x + mvp[4]*y + mvp[8]*z + mvp[12];
+    const cy = mvp[1]*x + mvp[5]*y + mvp[9]*z + mvp[13];
+    const cw = mvp[3]*x + mvp[7]*y + mvp[11]*z + mvp[15];
+    if (cw <= 0.1) return null;
+    const ndcX = cx / cw;
+    const ndcY = cy / cw;
+    return {
+      x: (ndcX * 0.5 + 0.5) * W,
+      y: (0.5 - ndcY * 0.5) * H,
+      w: cw
+    };
+  }
+
+  // Raycast pointer onto y = 0 plane to spawn light pulses in 3D space
+  function screenToGround(sx, sy) {
+    const { mvp, eye } = getCameraMatrix();
+    // Solve intersection on y=0 plane via 2-step Newton / Jacobian search using screen projection
+    let gx = 0, gz = 0;
+    for (let iter = 0; iter < 6; iter++) {
+      const p0 = projectToScreen(gx, 0, gz, mvp);
+      if (!p0) break;
+      const errX = sx - p0.x;
+      const errY = sy - p0.y;
+      if (Math.hypot(errX, errY) < 0.8) break;
+      const eps = 0.05;
+      const px = projectToScreen(gx + eps, 0, gz, mvp);
+      const pz = projectToScreen(gx, 0, gz + eps, mvp);
+      if (!px || !pz) break;
+      const dxX = (px.x - p0.x) / eps, dxY = (px.y - p0.y) / eps;
+      const dzX = (pz.x - p0.x) / eps, dzY = (pz.y - p0.y) / eps;
+      const det = dxX * dzY - dxY * dzX;
+      if (Math.abs(det) < 1e-5) break;
+      gx += (errX * dzY - errY * dzX) / det;
+      gz += (dxX * errY - dxY * errX) / det;
+      gx = Math.max(-7.5, Math.min(7.5, gx));
+      gz = Math.max(-5.0, Math.min(5.0, gz));
+    }
+    return { x: gx, z: gz };
+  }
+
+  // --- 2D Wave-Field Solver (112 x 72 elastic ether grid) ---
+  const NX = 112;
+  const NZ = 72;
+  const NGRID = NX * NZ;
+  const GRID_W = 14.0; // x in [-7, 7]
+  const GRID_H = 8.8;  // z in [-4.4, 4.4]
+
+  const uCurr = new Float32Array(NGRID);
+  const uPrev = new Float32Array(NGRID);
+  const uNext = new Float32Array(NGRID);
+  const c2Field = new Float32Array(NGRID); // (c_local)^2 factor
+  const wallMask = new Uint8Array(NGRID);  // 1 = slit barrier
+  const dampField = new Float32Array(NGRID);
+  const screenAccum = new Float32Array(NZ); // Interference intensity on screen
+
+  // Pulse bursts queue for wave tank or EM pulse packet
+  let emPulsePhase = -99; // timestamp when user fires EM packet burst
+  const customPulses = []; // {ix, iz, tLeft, amp}
+
+  function worldToGrid(x, z) {
+    const ix = Math.round(((x + GRID_W * 0.5) / GRID_W) * (NX - 1));
+    const iz = Math.round(((z + GRID_H * 0.5) / GRID_H) * (NZ - 1));
+    return {
+      ix: Math.max(2, Math.min(NX - 3, ix)),
+      iz: Math.max(2, Math.min(NZ - 3, iz))
+    };
+  }
+
+  function gridToWorld(ix, iz) {
+    return {
+      x: (ix / (NX - 1) - 0.5) * GRID_W,
+      z: (iz / (NZ - 1) - 0.5) * GRID_H
+    };
+  }
+
+  function setupWaveMedium() {
+    uCurr.fill(0);
+    uPrev.fill(0);
+    uNext.fill(0);
+    screenAccum.fill(0);
+    wallMask.fill(0);
+
+    for (let iz = 0; iz < NZ; iz++) {
+      for (let ix = 0; ix < NX; ix++) {
+        const idx = iz * NX + ix;
+        const { x, z } = gridToWorld(ix, iz);
+
+        // Sponge boundary damping
+        const bx = Math.min(ix, NX - 1 - ix);
+        const bz = Math.min(iz, NZ - 1 - iz);
+        const bMin = Math.min(bx, bz);
+        dampField[idx] = bMin < 9 ? 0.992 - 0.011 * (9 - bMin) : 0.9992;
+
+        // Refractive index n(x,z) => c2 = 1 / n^2
+        let nIdx = 1.0;
+        if (mode === 'lens') {
+          // Dense ether pocket lens near (x=0.2, z=0) -> n peaks at 1.85
+          const dx = x - 0.2;
+          const dz = z;
+          const r2 = dx * dx + dz * dz;
+          nIdx = 1.0 + 0.85 * Math.exp(-r2 / 2.25);
+        } else if (mode === 'double_slit') {
+          // Barrier around ix 36..37 (x ~ -2.4) with two slits
+          if (ix >= 36 && ix <= 37) {
+            const slitA = Math.abs(z - 1.15) < 0.38;
+            const slitB = Math.abs(z + 1.15) < 0.38;
+            if (!slitA && !slitB) {
+              wallMask[idx] = 1;
+            }
+          }
+        }
+        c2Field[idx] = 1.0 / (nIdx * nIdx);
+      }
+    }
+  }
+  setupWaveMedium();
+
+  function injectGaussianPulse(ix0, iz0, amp) {
+    for (let dz = -5; dz <= 5; dz++) {
+      for (let dx = -5; dx <= 5; dx++) {
+        const ix = ix0 + dx;
+        const iz = iz0 + dz;
+        if (ix <= 1 || ix >= NX - 2 || iz <= 1 || iz >= NZ - 2) continue;
+        const idx = iz * NX + ix;
+        if (wallMask[idx]) continue;
+        const val = amp * Math.exp(-(dx * dx + dz * dz) / 5.2);
+        uCurr[idx] += val;
+      }
+    }
+  }
+
+  function stepWaveTank(dt) {
+    // Courant-safe substeps
+    const subSteps = 2;
+    const baseCourant = 0.44 * stiffScale; // <= 0.48 stable
+    const omega = 12.0 * freqScale;
+    const windShift = mode === 'wind' ? 0.14 * stiffScale : 0.0;
+
+    for (let s = 0; s < subSteps; s++) {
+      simTime += dt / subSteps;
+
+      // Drive continuous wave source depending on mode
+      if (mode === 'lens' || mode === 'double_slit') {
+        const srcX = mode === 'lens' ? 9 : 11;
+        const srcVal = 0.65 * Math.sin(omega * simTime);
+        for (let iz = 10; iz < NZ - 10; iz++) {
+          const w = mode === 'double_slit'
+            ? 1.0
+            : Math.exp(-Math.pow((iz - NZ * 0.5) / 18.0, 2));
+          uCurr[iz * NX + srcX] = srcVal * w;
+        }
+      } else if (mode === 'wind') {
+        const srcIx = Math.floor(NX * 0.35);
+        const srcIz = Math.floor(NZ * 0.5);
+        const val = 1.15 * Math.sin(omega * simTime);
+        uCurr[srcIz * NX + srcIx] = val;
+        uCurr[srcIz * NX + srcIx + 1] = val * 0.55;
+        uCurr[srcIz * NX + srcIx - 1] = val * 0.55;
+        uCurr[(srcIz + 1) * NX + srcIx] = val * 0.55;
+        uCurr[(srcIz - 1) * NX + srcIx] = val * 0.55;
+      }
+
+      // Leapfrog update
+      for (let iz = 1; iz < NZ - 1; iz++) {
+        const row = iz * NX;
+        for (let ix = 1; ix < NX - 1; ix++) {
+          const idx = row + ix;
+          if (wallMask[idx]) {
+            uNext[idx] = 0;
+            continue;
+          }
+          const c2 = baseCourant * baseCourant * c2Field[idx];
+          const lap = uCurr[idx - 1] + uCurr[idx + 1] + uCurr[idx - NX] + uCurr[idx + NX] - 4.0 * uCurr[idx];
+          const nextVal = (2.0 * uCurr[idx] - uPrev[idx] + c2 * lap) * dampField[idx];
+          uNext[idx] = Math.max(-2.0, Math.min(2.0, nextVal));
+        }
+      }
+
+      if (windShift > 0) {
+        const f1 = 1.0 - windShift;
+        for (let iz = 1; iz < NZ - 1; iz++) {
+          const row = iz * NX;
+          for (let ix = NX - 2; ix >= 2; ix--) {
+            const idx = row + ix;
+            uPrev[idx] = f1 * uCurr[idx] + windShift * uCurr[idx - 1];
+            uCurr[idx] = f1 * uNext[idx] + windShift * uNext[idx - 1];
+          }
+        }
+      } else {
+        uPrev.set(uCurr);
+        uCurr.set(uNext);
+      }
+
+      // Accumulate double slit screen intensity near ix = NX - 11
+      if (mode === 'double_slit') {
+        const scrIx = NX - 11;
+        for (let iz = 6; iz < NZ - 6; iz++) {
+          const amp = uCurr[iz * NX + scrIx];
+          screenAccum[iz] = screenAccum[iz] * 0.985 + (amp * amp) * 0.06;
+        }
+      }
+    }
+  }
+
+  // --- WebGL Dynamic Geometry Buffers (Max 24,000 vertices) ---
+  const MAX_VERTS = 26000;
+  const posArr = new Float32Array(MAX_VERTS * 3);
+  const colArr = new Float32Array(MAX_VERTS * 4);
+  const sizeArr = new Float32Array(MAX_VERTS);
+
+  function flushDraw(count, drawMode, pointScale, isPoint) {
+    if (count <= 0) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, posArr.subarray(0, count * 3), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, colBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, colArr.subarray(0, count * 4), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locColor, 4, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, sizeBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, sizeArr.subarray(0, count), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locSize, 1, gl.FLOAT, false, 0, 0);
+
+    gl.uniform1f(locPointScale, pointScale);
+    gl.uniform1f(locIsPoint, isPoint ? 1.0 : 0.0);
+    gl.drawArrays(drawMode, 0, count);
+  }
+
+  function pushVert(idx, x, y, z, r, g, b, a, sz) {
+    posArr[idx * 3] = x;
+    posArr[idx * 3 + 1] = y;
+    posArr[idx * 3 + 2] = z;
+    colArr[idx * 4] = r;
+    colArr[idx * 4 + 1] = g;
+    colArr[idx * 4 + 2] = b;
+    colArr[idx * 4 + 3] = a;
+    sizeArr[idx] = sz;
+  }
+
+  // --- Mode 1: 3D EM Shear Ether Wave Renderer ---
+  function renderEmShearMode(mvp) {
+    const cPhase = 6.2 * freqScale * stiffScale;
+    const kWave = 1.15 * freqScale / stiffScale;
+    const ampE = 1.65;
+    const ampB = 1.65;
+    const lenX = 13.0; // [-6.5, 6.5]
+
+    function packetEnvelope(x) {
+      if (emPulsePhase < -10) return 1.0;
+      const dtPulse = simTime - emPulsePhase;
+      const center = -6.5 + dtPulse * (cPhase / kWave);
+      if (center > 9.5) {
+        emPulsePhase = -99;
+        return 1.0;
+      }
+      const dx = x - center;
+      return 0.25 + 1.15 * Math.exp(-(dx * dx) / 3.2);
+    }
+
+    // 1. Background 3D elastic ether particle lattice (38 x 5 x 5 = 950 particles) oscillating softly
+    let v = 0;
+    const nx = 38, ny = 5, nz = 5;
+    for (let ix = 0; ix < nx; ix++) {
+      const x = (ix / (nx - 1) - 0.5) * lenX;
+      const phase = kWave * x - cPhase * simTime;
+      const env = packetEnvelope(x);
+      const dispE = Math.sin(phase) * env;
+      const dispB = circularPol ? Math.cos(phase) * env : Math.sin(phase) * env;
+      for (let iy = 0; iy < ny; iy++) {
+        const y0 = (iy - 2) * 1.1;
+        for (let iz = 0; iz < nz; iz++) {
+          const z0 = (iz - 2) * 1.1;
+          const distCenter = Math.hypot(y0, z0);
+          const falloff = Math.exp(-(distCenter * distCenter) / 4.2);
+          const py = y0 + (circularPol ? dispE * 0.48 : dispE * 0.52) * falloff;
+          const pz = z0 + (circularPol ? dispB * 0.48 : 0.0) * falloff;
+          const glow = 0.22 + 0.55 * falloff * Math.abs(dispE);
+          pushVert(v++, x, py, pz, 0.28 + 0.45 * falloff, 0.65 + 0.3 * glow, 1.0, 0.28 + 0.48 * falloff, 4.2 + 3.0 * falloff);
+        }
+      }
+    }
+    flushDraw(v, gl.POINTS, 38.0, true);
+
+    // 2. Propagation axis + E and B ribbons / vector arrows (LINES)
+    v = 0;
+    // Axis line
+    pushVert(v++, -6.8, 0, 0, 0.55, 0.68, 0.85, 0.55, 1.0);
+    pushVert(v++,  6.8, 0, 0, 0.55, 0.68, 0.85, 0.55, 1.0);
+
+    const samples = 130;
+    for (let i = 0; i < samples; i++) {
+      const x0 = (i / samples - 0.5) * lenX;
+      const x1 = ((i + 1) / samples - 0.5) * lenX;
+      const p0 = kWave * x0 - cPhase * simTime;
+      const p1 = kWave * x1 - cPhase * simTime;
+      const e0 = Math.sin(p0) * ampE * packetEnvelope(x0);
+      const e1 = Math.sin(p1) * ampE * packetEnvelope(x1);
+      const b0 = (circularPol ? Math.cos(p0) : Math.sin(p0)) * ampB * packetEnvelope(x0);
+      const b1 = (circularPol ? Math.cos(p1) : Math.sin(p1)) * ampB * packetEnvelope(x1);
+
+      if (circularPol) {
+        // Helical E vector (e_y, b_z) & orthogonal B
+        pushVert(v++, x0, e0, b0, 0.22, 0.86, 1.0, 0.96, 1.0);
+        pushVert(v++, x1, e1, b1, 0.22, 0.86, 1.0, 0.96, 1.0);
+        pushVert(v++, x0, -b0 * 0.72, e0 * 0.72, 1.0, 0.72, 0.2, 0.88, 1.0);
+        pushVert(v++, x1, -b1 * 0.72, e1 * 0.72, 1.0, 0.72, 0.2, 0.88, 1.0);
+      } else {
+        // E curve (vertical y) - Bright Cyan
+        pushVert(v++, x0, e0, 0, 0.2, 0.88, 1.0, 0.98, 1.0);
+        pushVert(v++, x1, e1, 0, 0.2, 0.88, 1.0, 0.98, 1.0);
+        // B curve (horizontal z) - Warm Amber
+        pushVert(v++, x0, 0, b0, 1.0, 0.68, 0.18, 0.95, 1.0);
+        pushVert(v++, x1, 0, b1, 1.0, 0.68, 0.18, 0.95, 1.0);
+      }
+    }
+
+    // Discrete E and B vector spokes every 3 samples
+    for (let i = 0; i <= 42; i++) {
+      const x = (i / 42 - 0.5) * lenX;
+      const p = kWave * x - cPhase * simTime;
+      const env = packetEnvelope(x);
+      const e = Math.sin(p) * ampE * env;
+      const b = (circularPol ? Math.cos(p) : Math.sin(p)) * ampB * env;
+      if (circularPol) {
+        pushVert(v++, x, 0, 0, 0.15, 0.75, 1.0, 0.65, 1.0);
+        pushVert(v++, x, e, b, 0.35, 0.95, 1.0, 0.82, 1.0);
+        pushVert(v++, x, 0, 0, 1.0, 0.62, 0.15, 0.55, 1.0);
+        pushVert(v++, x, -b * 0.72, e * 0.72, 1.0, 0.78, 0.3, 0.75, 1.0);
+      } else {
+        pushVert(v++, x, 0, 0, 0.1, 0.7, 0.95, 0.5, 1.0);
+        pushVert(v++, x, e, 0, 0.25, 0.92, 1.0, 0.75, 1.0);
+        pushVert(v++, x, 0, 0, 0.95, 0.55, 0.15, 0.45, 1.0);
+        pushVert(v++, x, 0, b, 1.0, 0.75, 0.25, 0.72, 1.0);
+      }
+    }
+    flushDraw(v, gl.LINES, 1.0, false);
+
+    // 3. Glowing crest beads along E & B curves
+    v = 0;
+    for (let i = 0; i <= 42; i++) {
+      const x = (i / 42 - 0.5) * lenX;
+      const p = kWave * x - cPhase * simTime;
+      const env = packetEnvelope(x);
+      const e = Math.sin(p) * ampE * env;
+      const b = (circularPol ? Math.cos(p) : Math.sin(p)) * ampB * env;
+      if (circularPol) {
+        pushVert(v++, x, e, b, 0.45, 0.95, 1.0, 0.95, 7.5);
+        pushVert(v++, x, -b * 0.72, e * 0.72, 1.0, 0.8, 0.35, 0.9, 6.5);
+      } else {
+        pushVert(v++, x, e, 0, 0.45, 0.95, 1.0, 0.95, 7.5);
+        pushVert(v++, x, 0, b, 1.0, 0.8, 0.35, 0.9, 6.8);
+      }
+    }
+    flushDraw(v, gl.POINTS, 42.0, true);
+  }
+
+  // --- Modes 2-4: 3D Elastic Ether Wave Tank Renderer ---
+  function renderWaveTankMode() {
+    let v = 0;
+    for (let iz = 0; iz < NZ; iz++) {
+      const row = iz * NX;
+      for (let ix = 0; ix < NX; ix++) {
+        const idx = row + ix;
+        const { x, z } = gridToWorld(ix, iz);
+
+        if (wallMask[idx]) {
+          pushVert(v++, x, 0.24, z, 0.55, 0.62, 0.74, 0.92, 6.2);
+          continue;
+        }
+
+        const amp = uCurr[idx];
+        const y = amp * 0.85;
+        const absA = Math.min(Math.abs(amp), 1.2);
+
+        // Lens highlight tint
+        const lensBoost = mode === 'lens' ? Math.max(0, (1.0 / Math.sqrt(c2Field[idx]) - 1.0) / 0.85) : 0.0;
+
+        let r, g, b, a, sz;
+        if (amp >= 0) {
+          r = 0.14 + 0.62 * absA + 0.22 * lensBoost;
+          g = 0.44 + 0.52 * absA;
+          b = 0.82 + 0.18 * absA;
+        } else {
+          r = 0.24 + 0.50 * absA + 0.26 * lensBoost;
+          g = 0.20 + 0.25 * absA;
+          b = 0.72 + 0.22 * absA;
+        }
+        a = 0.36 + 0.60 * Math.min(absA * 0.95 + 0.18 * lensBoost, 1.0);
+        sz = 3.2 + 3.4 * absA + 1.1 * lensBoost;
+        pushVert(v++, x, y, z, r, g, b, a, sz);
+      }
+    }
+    flushDraw(v, gl.POINTS, 26.0, true);
+  }
+
+  // --- 2D HUD Overlays ---
+  function drawHud(mvp) {
+    hud.clearRect(0, 0, W, H);
+    hud.font = '600 12px "Segoe UI", system-ui, sans-serif';
+
+    if (mode === 'em_shear') {
+      const pE = projectToScreen(-4.8, 2.15, 0, mvp);
+      const pB = projectToScreen(-4.8, 0, 2.15, mvp);
+      const pK = projectToScreen(6.9, 0.3, 0, mvp);
+      if (pE) {
+        hud.fillStyle = '#38bdf8';
+        hud.fillText('E (Dao động cắt ngang)', pE.x - 45, pE.y);
+      }
+      if (pB) {
+        hud.fillStyle = '#fbbf24';
+        hud.fillText('B (Xoáy đàn hồi trực giao)', pB.x - 35, pB.y + 14);
+      }
+      if (pK) {
+        hud.fillStyle = '#a7f3d0';
+        const cEff = (1.0 * stiffScale).toFixed(2);
+        hud.fillText(`c = ${cEff} c₀ →`, pK.x - 10, pK.y - 6);
+      }
+    } else if (mode === 'lens') {
+      const cCenter = projectToScreen(0.2, 0.95, 0, mvp);
+      if (cCenter) {
+        hud.fillStyle = 'rgba(7, 13, 28, 0.72)';
+        hud.fillRect(cCenter.x - 98, cCenter.y - 32, 196, 36);
+        hud.fillStyle = '#fde047';
+        hud.fillText('Vùng Ê-te mật độ cao (n = 1.85)', cCenter.x - 90, cCenter.y - 16);
+        hud.fillStyle = '#cbd5e1';
+        hud.fillText('λ thu ngắn → Mặt sóng hội tụ', cCenter.x - 84, cCenter.y - 2);
+      }
+    } else if (mode === 'double_slit') {
+      const pBarrier = projectToScreen(-2.15, 0.5, -3.5, mvp);
+      if (pBarrier) {
+        hud.fillStyle = '#e2e8f0';
+        hud.fillText('Màn chắn 2 khe', pBarrier.x - 35, pBarrier.y - 10);
+      }
+      // Draw miniature intensity plot on right-side screen in HUD corner
+      const boxW = 136, boxH = 160;
+      const bx = W - boxW - 14;
+      const by = H - boxH - 54;
+      hud.fillStyle = 'rgba(7, 13, 28, 0.85)';
+      hud.strokeStyle = 'rgba(56, 189, 248, 0.35)';
+      hud.lineWidth = 1;
+      hud.beginPath();
+      hud.roundRect(bx, by, boxW, boxH, 8);
+      hud.fill();
+      hud.stroke();
+
+      hud.fillStyle = '#38bdf8';
+      hud.font = '700 11px "Segoe UI", system-ui, sans-serif';
+      hud.fillText('Vân Giao Thoa I(z)', bx + 12, by + 18);
+
+      let maxI = 0.01;
+      for (let iz = 6; iz < NZ - 6; iz++) maxI = Math.max(maxI, screenAccum[iz]);
+      hud.beginPath();
+      hud.strokeStyle = '#67e8f9';
+      hud.lineWidth = 2;
+      for (let iz = 6; iz < NZ - 6; iz++) {
+        const t = (iz - 6) / (NZ - 12);
+        const py = by + 28 + t * (boxH - 38);
+        const px = bx + 14 + (screenAccum[iz] / maxI) * (boxW - 28);
+        if (iz === 6) hud.moveTo(px, py);
+        else hud.lineTo(px, py);
+      }
+      hud.stroke();
+    } else if (mode === 'wind') {
+      const pSrc = projectToScreen(-2.1, 0.9, 0, mvp);
+      if (pSrc) {
+        hud.fillStyle = 'rgba(7, 13, 28, 0.72)';
+        hud.fillRect(pSrc.x - 52, pSrc.y - 26, 114, 20);
+        hud.fillStyle = '#fde68a';
+        hud.fillText('Nguồn sáng điểm', pSrc.x - 44, pSrc.y - 12);
+      }
+      const pWind = projectToScreen(2.2, 0.5, -2.8, mvp);
+      if (pWind) {
+        hud.fillStyle = 'rgba(7, 13, 28, 0.72)';
+        hud.fillRect(pWind.x - 92, pWind.y - 14, 196, 20);
+        hud.fillStyle = '#6ee7b7';
+        hud.fillText('Gió Ê-te v → (kéo lệch mặt sóng)', pWind.x - 85, pWind.y);
+      }
+    }
+  }
+
+  // --- Interaction Handlers ---
+  glCanvas.addEventListener('pointerdown', (e) => {
+    dragActive = true;
+    dragMoved = false;
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+    glCanvas.setPointerCapture(e.pointerId);
+  });
+
+  glCanvas.addEventListener('pointermove', (e) => {
+    if (!dragActive) return;
+    const dx = e.clientX - lastMouseX;
+    const dy = e.clientY - lastMouseY;
+    if (Math.hypot(dx, dy) > 3) dragMoved = true;
+    camYaw -= dx * 0.0065;
+    camPitch = Math.max(0.08, Math.min(1.42, camPitch + dy * 0.0065));
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+  });
+
+  glCanvas.addEventListener('pointerup', (e) => {
+    if (dragActive && !dragMoved) {
+      // Click: drop light wave pulse
+      if (mode === 'em_shear') {
+        emPulsePhase = simTime;
+      } else {
+        const pt = screenToGround(e.clientX, e.clientY);
+        const { ix, iz } = worldToGrid(pt.x, pt.z);
+        injectGaussianPulse(ix, iz, 2.2);
+      }
+    }
+    dragActive = false;
+  });
+
+  glCanvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    camDist = Math.max(7.0, Math.min(26.0, camDist + e.deltaY * 0.01));
+  }, { passive: false });
+
+  const infoTexts = {
+    em_shear: '<b>Sóng Ngang Đàn Hồi Ê-te (Maxwell–MacCullagh):</b> Ánh sáng là dao động cắt ngang của môi trường Ê-te đàn hồi phẳng với vận tốc pha <span class="eq">c₀ = √(Gₐ / ρ₀)</span>. Vector điện trường cắt ngang <b>E</b> (xanh lam) và từ trường xoáy trực giao <b>B</b> (vàng cam) lan truyền đồng pha dọc trục truyền sóng.',
+    lens: '<b>Khúc Xạ Quang Học Ê-te:</b> Vùng Ê-te mật độ cao ở trung tâm có chiết suất <span class="eq">n(r) = e^{2u} ≈ 1.85</span> làm giảm tốc độ pha cục bộ <span class="eq">v = c₀/n</span>, nén bước sóng và uốn cong mặt sóng phẳng hội tụ về phía sau thấu kính.',
+    double_slit: '<b>Giao Thoa Huygens Hai Khe Trong Biển Ê-te:</b> Sóng ánh sáng truyền qua hai khe hẹp lan tỏa thành hai nguồn thứ cấp đồng bộ, giao thoa tăng cường và triệt tiêu tạo nên hệ vân sáng–tối <span class="eq">I(z)</span> trên màn quan sát.',
+    wind: '<b>Kéo Lệch Sóng Ánh Sáng (Gió Ê-te / Fizeau):</b> Nguồn sáng phát sóng cầu trong dòng chảy Ê-te hướng sang phải. Sóng ngược dòng bị nén bước sóng (<span class="eq">c - v</span>), sóng xuôi dòng bị kéo dãn (<span class="eq">c + v</span>) làm tâm mặt sóng dịch chuyển theo dòng Ê-te.'
+  };
+
+  function selectMode(nextMode) {
+    mode = nextMode;
+    modeBtns.forEach(b => b.classList.toggle('active', b.dataset.mode === nextMode));
+    infoCard.innerHTML = infoTexts[nextMode];
+    polBtn.style.display = nextMode === 'em_shear' ? '' : 'none';
+    if (nextMode !== 'em_shear') {
+      setupWaveMedium();
+      // Pre-warm wave tank 210 steps so full refraction & interference fringes appear immediately!
+      for (let k = 0; k < 210; k++) stepWaveTank(0.022);
+    }
+  }
+
+  modeBtns.forEach(btn => btn.addEventListener('click', () => selectMode(btn.dataset.mode)));
+
+  polBtn.addEventListener('click', () => {
+    circularPol = !circularPol;
+    polBtn.textContent = circularPol ? 'Phân Cực: Tròn (Xoáy)' : 'Phân Cực: Thẳng';
+    polBtn.classList.toggle('active', circularPol);
+  });
+
+  pulseBtn.addEventListener('click', () => {
+    if (mode === 'em_shear') {
+      emPulsePhase = simTime;
+    } else {
+      injectGaussianPulse(Math.floor(NX * 0.45), Math.floor(NZ * 0.5), 2.5);
+    }
+  });
+
+  playBtn.addEventListener('click', () => {
+    paused = !paused;
+    playBtn.textContent = paused ? 'Tiếp Tục' : 'Tạm Dừng';
+    playBtn.classList.toggle('active', paused);
+  });
+
+  freqSlider.addEventListener('input', () => {
+    freqScale = parseFloat(freqSlider.value);
+    freqVal.textContent = freqScale.toFixed(1) + 'x';
+  });
+
+  stiffSlider.addEventListener('input', () => {
+    stiffScale = parseFloat(stiffSlider.value);
+    stiffVal.textContent = stiffScale.toFixed(2);
+  });
+
+  // --- Main Render Loop ---
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.disable(gl.DEPTH_TEST);
+
+  const modeLabels = {
+    em_shear: 'Sóng Ngang E×B 3D',
+    lens: 'Thấu Kính Chiết Suất',
+    double_slit: 'Giao Thoa Hai Khe',
+    wind: 'Gió Ê-te (Fizeau)'
+  };
+
+  let lastFrameTs = performance.now();
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.035, (now - lastFrameTs) / 1000);
+    lastFrameTs = now;
+
+    if (!paused) {
+      if (mode === 'em_shear') {
+        simTime += dt;
+      } else {
+        stepWaveTank(0.022);
+      }
+    }
+
+    gl.clearColor(0.016, 0.031, 0.075, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    const { mvp } = getCameraMatrix();
+    gl.uniformMatrix4fv(locMVP, false, mvp);
+
+    if (mode === 'em_shear') {
+      renderEmShearMode(mvp);
+    } else {
+      renderWaveTankMode();
+    }
+    drawHud(mvp);
+
+    frameCount++;
+    if (now - lastFpsTs >= 500) {
+      currentFps = Math.round((frameCount * 1000) / (now - lastFpsTs));
+      frameCount = 0;
+      lastFpsTs = now;
+      const pCount = mode === 'em_shear' ? '950+170' : `${NGRID}`;
+      statsBadge.textContent = `WebGL (${pCount} pts) | ${modeLabels[mode]} | ${currentFps} FPS`;
+    }
+  }
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

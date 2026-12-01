@@ -1,0 +1,914 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>WebGL 2D/3D Elastic Ether Sea &amp; Interactive Laser Simulator</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #040711;
+    color: #e2e8f0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+    user-select: none;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 8px 14px;
+    background: rgba(10, 16, 30, 0.96);
+    border-bottom: 1px solid #1e2d4a;
+    z-index: 20;
+  }
+  .title-block h1 {
+    font-size: 14.5px;
+    font-weight: 650;
+    color: #38bdf8;
+  }
+  .title-block p {
+    font-size: 11px;
+    color: #94a3b8;
+    margin-top: 2px;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 6px;
+  }
+  button {
+    background: #142038;
+    color: #e2e8f0;
+    border: 1px solid #2b4066;
+    border-radius: 6px;
+    padding: 5px 10px;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  button:hover { background: #1c2e4f; border-color: #38bdf8; }
+  button.active {
+    background: #0ea5e9;
+    color: #03131f;
+    border-color: #7dd3fc;
+    font-weight: 650;
+  }
+  button.warn:hover { border-color: #f43f5e; color: #fecdd3; }
+  .slider-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    color: #cbd5e1;
+    background: #0e172a;
+    border: 1px solid #233554;
+    border-radius: 6px;
+    padding: 4px 8px;
+  }
+  input[type="range"] { width: 78px; accent-color: #38bdf8; }
+  #viewport {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    overflow: hidden;
+  }
+  canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+  }
+  #hudCanvas { pointer-events: none; }
+  .hud-left {
+    position: absolute;
+    left: 14px;
+    bottom: 14px;
+    background: rgba(7, 12, 24, 0.86);
+    border: 1px solid #233554;
+    border-radius: 8px;
+    padding: 9px 13px;
+    font-size: 11.5px;
+    line-height: 1.48;
+    max-width: 470px;
+    pointer-events: none;
+  }
+  .hud-left strong { color: #38bdf8; }
+  .hud-right {
+    position: absolute;
+    right: 14px;
+    bottom: 14px;
+    background: rgba(7, 12, 24, 0.86);
+    border: 1px solid #233554;
+    border-radius: 8px;
+    padding: 7px 11px;
+    font-size: 11.5px;
+    font-family: Consolas, monospace;
+    color: #86efac;
+    text-align: right;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="title-block">
+    <h1>WebGL 2D/3D Elastic Ether Sea &amp; Interactive Laser Beam (Pure Fluid-Elastic Optics)</h1>
+    <p>Drag <b>Laser</b> to move &middot; Drag <b>Aim Knob</b> to rotate &middot; <b>Click</b> ether sea to spawn Vortices / Dense Lenses</p>
+  </div>
+  <div class="controls">
+    <button class="tool-btn active" data-tool="vortex_ccw">+ Vortex (CCW)</button>
+    <button class="tool-btn" data-tool="vortex_cw">+ Vortex (CW)</button>
+    <button class="tool-btn" data-tool="dense">+ High-Density Well</button>
+    <button id="presetBtn">Reset Preset</button>
+    <button id="clearBtn" class="warn">Clear Field</button>
+    <button id="playBtn">Pause</button>
+    <div class="slider-wrap">
+      <span>3D Tilt</span>
+      <input id="tiltSlider" type="range" min="0" max="58" step="1" value="32" />
+      <span id="tiltVal">32&deg;</span>
+    </div>
+    <div class="slider-wrap">
+      <span>Ripple</span>
+      <input id="rippleSlider" type="range" min="0.2" max="2.5" step="0.1" value="1.2" />
+      <span id="rippleVal">1.2x</span>
+    </div>
+  </div>
+</header>
+
+<div id="viewport">
+  <canvas id="glCanvas"></canvas>
+  <canvas id="hudCanvas"></canvas>
+  <div class="hud-left">
+    <strong>Fluid-Elastic Ether Wave Optics:</strong> Laser wavepackets follow
+    <i>dr/dt = (c/n)k&#770; + v<sub>ether</sub>(r)</i> and <i>dk/dt = (c|k|/n&sup2;)&nabla;n &minus; &nabla;(v<sub>ether</sub>&middot;k)</i>.
+    Crossing vortices or dense pockets compresses wavelength (<i>k &prop; n</i>), excites transverse elastic ripples, and bends the beam.
+  </div>
+  <div class="hud-right" id="statsBadge">WebGL | 60 FPS</div>
+</div>
+
+<script>
+(() => {
+  const viewport = document.getElementById("viewport");
+  const glCanvas = document.getElementById("glCanvas");
+  const hudCanvas = document.getElementById("hudCanvas");
+  const hudCtx = hudCanvas.getContext("2d");
+  const statsBadge = document.getElementById("statsBadge");
+  const tiltSlider = document.getElementById("tiltSlider");
+  const tiltVal = document.getElementById("tiltVal");
+  const rippleSlider = document.getElementById("rippleSlider");
+  const rippleVal = document.getElementById("rippleVal");
+  const playBtn = document.getElementById("playBtn");
+  const clearBtn = document.getElementById("clearBtn");
+  const presetBtn = document.getElementById("presetBtn");
+
+  // World plane spans x in [-10, 10], y in [-6.2, 6.2]
+  const WORLD_X = 10.0, WORLD_Y = 6.2;
+
+  let width = 1280, height = 720, dpr = 1;
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = viewport.clientWidth;
+    height = viewport.clientHeight;
+    glCanvas.width = Math.floor(width * dpr);
+    glCanvas.height = Math.floor(height * dpr);
+    hudCanvas.width = Math.floor(width * dpr);
+    hudCanvas.height = Math.floor(height * dpr);
+    hudCtx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  // ------------------------------------------------------------------
+  // WebGL Setup (3D Ether Particle Sea + Glowing Transverse Laser Ribbon)
+  // ------------------------------------------------------------------
+  const gl = glCanvas.getContext("webgl", { antialias: true, alpha: false });
+  if (!gl) {
+    statsBadge.textContent = "WebGL unavailable";
+    return;
+  }
+
+  function compileShader(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      throw new Error(gl.getShaderInfoLog(sh));
+    }
+    return sh;
+  }
+  function createProgram(vsSrc, fsSrc) {
+    const prog = gl.createProgram();
+    gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vsSrc));
+    gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fsSrc));
+    gl.linkProgram(prog);
+    if (!gl.getProgramParameter(prog, gl.LINK_STATUS)) {
+      throw new Error(gl.getProgramInfoLog(prog));
+    }
+    return prog;
+  }
+
+  // Particle Sea Shaders
+  const particleVS = `
+    attribute vec3 aPos;
+    attribute vec3 aColor;
+    attribute float aSize;
+    uniform mat4 uProj;
+    uniform mat4 uView;
+    varying vec3 vColor;
+    void main() {
+      vec4 mvPos = uView * vec4(aPos, 1.0);
+      gl_Position = uProj * mvPos;
+      gl_PointSize = aSize * (24.0 / max(1.0, -mvPos.z));
+      vColor = aColor;
+    }
+  `;
+  const particleFS = `
+    precision mediump float;
+    varying vec3 vColor;
+    void main() {
+      vec2 cxy = 2.0 * gl_PointCoord - 1.0;
+      float r2 = dot(cxy, cxy);
+      if (r2 > 1.0) discard;
+      float alpha = exp(-2.6 * r2);
+      gl_FragColor = vec4(vColor, alpha * 0.92);
+    }
+  `;
+
+  // Laser Beam Ribbon/Line Shaders
+  const lineVS = `
+    attribute vec3 aPos;
+    attribute vec4 aColor;
+    uniform mat4 uProj;
+    uniform mat4 uView;
+    varying vec4 vColor;
+    void main() {
+      gl_Position = uProj * uView * vec4(aPos, 1.0);
+      vColor = aColor;
+    }
+  `;
+  const lineFS = `
+    precision mediump float;
+    varying vec4 vColor;
+    void main() {
+      gl_FragColor = vColor;
+    }
+  `;
+
+  const progParticles = createProgram(particleVS, particleFS);
+  const progLines = createProgram(lineVS, lineFS);
+
+  // ------------------------------------------------------------------
+  // Camera Matrix Helpers (Seamless 2D top-down <-> 3D tilted view)
+  // ------------------------------------------------------------------
+  let tiltDeg = 32, yawDeg = 0;
+  let rippleScale = 1.2, paused = false, simTime = 0;
+  let activeTool = "vortex_ccw";
+
+  function perspectiveMat(fovRad, aspect, near, far) {
+    const f = 1.0 / Math.tan(fovRad / 2);
+    const nf = 1 / (near - far);
+    return new Float32Array([
+      f / aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) * nf, -1,
+      0, 0, 2 * far * near * nf, 0
+    ]);
+  }
+
+  function viewMat(tiltRad, yawRad, camDist) {
+    // Rotate world around X by -tiltRad (so positive Y tilts away, Z comes out toward viewer)
+    // and around Z by yawRad, then translate Z by -camDist
+    const cx = Math.cos(-tiltRad), sx = Math.sin(-tiltRad);
+    const cz = Math.cos(yawRad), sz = Math.sin(yawRad);
+    // Combined R_x(-tilt) * R_z(yaw) + T(0, 0, -camDist)
+    return new Float32Array([
+      cz,       cx * sz,  -sx * sz, 0,
+      -sz,      cx * cz,  -sx * cz, 0,
+      0,        sx,       cx,       0,
+      0,        0.35 * sx, -camDist, 1
+    ]);
+  }
+
+  function mat4Mul(a, b) {
+    const out = new Float32Array(16);
+    for (let col = 0; col < 4; col++) {
+      for (let row = 0; row < 4; row++) {
+        out[col * 4 + row] =
+          a[0 * 4 + row] * b[col * 4 + 0] +
+          a[1 * 4 + row] * b[col * 4 + 1] +
+          a[2 * 4 + row] * b[col * 4 + 2] +
+          a[3 * 4 + row] * b[col * 4 + 3];
+      }
+    }
+    return out;
+  }
+
+  function getCamera() {
+    const tiltRad = (tiltDeg * Math.PI) / 180.0;
+    const aspect = Math.max(0.5, width / Math.max(1, height));
+    const fov = 0.68; // ~39 deg
+    // Adjust distance so [-10, 10] fits comfortably across aspect
+    const camDist = Math.max(15.5, 11.2 / (Math.tan(fov / 2) * Math.min(aspect, 1.55)));
+    const proj = perspectiveMat(fov, aspect, 0.5, 120.0);
+    const view = viewMat(tiltRad, (yawDeg * Math.PI) / 180.0, camDist);
+    const vp = mat4Mul(proj, view);
+    return { proj, view, vp };
+  }
+
+  function worldToScreen(wx, wy, wz, vp) {
+    const cx = vp[0]*wx + vp[4]*wy + vp[8]*wz + vp[12];
+    const cy = vp[1]*wx + vp[5]*wy + vp[9]*wz + vp[13];
+    const cw = vp[3]*wx + vp[7]*wy + vp[11]*wz + vp[15];
+    if (cw <= 0.01) return null;
+    return [
+      (cx / cw * 0.5 + 0.5) * width,
+      (0.5 - cy / cw * 0.5) * height
+    ];
+  }
+
+  function screenToWorldPlane(sx, sy, vp) {
+    // Invert ray onto z = 0 plane via direct 2D Jacobian / linear solve from 3 basis points
+    const ndcX = (sx / width) * 2 - 1;
+    const ndcY = 1 - (sy / height) * 2;
+    // Solve vp * [x, y, 0, 1]^T proportional to [ndcX, ndcY, *, 1]^T
+    // Equations:
+    // (vp0 - ndcX*vp3)*x + (vp4 - ndcX*vp7)*y = ndcX*vp15 - vp12
+    // (vp1 - ndcY*vp3)*x + (vp5 - ndcY*vp7)*y = ndcY*vp15 - vp13
+    const a11 = vp[0] - ndcX * vp[3];
+    const a12 = vp[4] - ndcX * vp[7];
+    const b1  = ndcX * vp[15] - vp[12];
+    const a21 = vp[1] - ndcY * vp[3];
+    const a22 = vp[5] - ndcY * vp[7];
+    const b2  = ndcY * vp[15] - vp[13];
+    const det = a11 * a22 - a12 * a21;
+    if (Math.abs(det) < 1e-8) return [0, 0];
+    return [(b1 * a22 - a12 * b2) / det, (a11 * b2 - b1 * a21) / det];
+  }
+
+  // ------------------------------------------------------------------
+  // Physics State: Ether Features (Vortices + Dense Wells) & Laser
+  // ------------------------------------------------------------------
+  let vortices = [];
+  let lenses = [];
+  const laser = { x: -7.6, y: -0.6, angle: 0.14 };
+
+  function loadPreset() {
+    vortices = [
+      { x: -1.8, y: 1.1, gamma: 4.8, rc: 0.72 },   // CCW vortex pulling beam upward/around
+      { x: 3.4,  y: -1.1, gamma: -4.4, rc: 0.75 }   // CW vortex swirling beam downward
+    ];
+    lenses = [
+      { x: 0.9, y: 0.35, dn: 0.72, sigma: 1.35 }   // High-density ether lens
+    ];
+    laser.x = -7.8;
+    laser.y = -0.35;
+    laser.angle = 0.16;
+  }
+  loadPreset();
+
+  // Elastic Ether Particle Lattice (90 x 56 = 5,040 particles!)
+  const NX = 90, NY = 56;
+  const N_PART = NX * NY;
+  const basePos = new Float32Array(N_PART * 2);
+  const partVel = new Float32Array(N_PART * 2);
+  const partDisp = new Float32Array(N_PART * 3); // x, y, z displacement
+  const partPosBuf = new Float32Array(N_PART * 3);
+  const partColBuf = new Float32Array(N_PART * 3);
+  const partSizeBuf = new Float32Array(N_PART);
+
+  let pIdx = 0;
+  for (let j = 0; j < NY; j++) {
+    for (let i = 0; i < NX; i++) {
+      const x0 = -WORLD_X + (2 * WORLD_X * i) / (NX - 1);
+      const y0 = -WORLD_Y + (2 * WORLD_Y * j) / (NY - 1);
+      basePos[pIdx * 2] = x0;
+      basePos[pIdx * 2 + 1] = y0;
+      pIdx++;
+    }
+  }
+
+  const bufPartPos = gl.createBuffer();
+  const bufPartCol = gl.createBuffer();
+  const bufPartSize = gl.createBuffer();
+  const bufLinePos = gl.createBuffer();
+  const bufLineCol = gl.createBuffer();
+
+  // Evaluate local ether velocity v(x,y) and refractive index n(x,y)
+  function sampleEther(x, y) {
+    let vx = 0, vy = 0, n = 1.0, vortMag = 0;
+    for (const v of vortices) {
+      const dx = x - v.x, dy = y - v.y;
+      const r2 = dx * dx + dy * dy + v.rc * v.rc;
+      const fac = v.gamma / r2;
+      vx += -dy * fac;
+      vy += dx * fac;
+      // Subtle inward pressure pull near vortex core + index increase
+      const core = Math.exp(-(dx * dx + dy * dy) / (2 * v.rc * v.rc * 1.8));
+      n += 0.22 * core;
+      vortMag += Math.abs(v.gamma) * core / (v.rc * v.rc);
+    }
+    for (const l of lenses) {
+      const dx = x - l.x, dy = y - l.y;
+      const g = Math.exp(-(dx * dx + dy * dy) / (2 * l.sigma * l.sigma));
+      n += l.dn * g;
+    }
+    return [vx, vy, n, vortMag];
+  }
+
+  function gradEther(x, y, kx, ky) {
+    const eps = 1e-3;
+    const [vxP, vyP, nP] = sampleEther(x + eps, y);
+    const [vxM, vyM, nM] = sampleEther(x - eps, y);
+    const dndx = (nP - nM) / (2 * eps);
+    const dVDotKx = ((vxP - vxM) * kx + (vyP - vyM) * ky) / (2 * eps);
+
+    const [vxPy, vyPy, nPy] = sampleEther(x, y + eps);
+    const [vxMy, vyMy, nMy] = sampleEther(x, y - eps);
+    const dndy = (nPy - nMy) / (2 * eps);
+    const dVDotKy = ((vxPy - vxMy) * kx + (vyPy - vyMy) * ky) / (2 * eps);
+
+    return [dndx, dndy, dVDotKx, dVDotKy];
+  }
+
+  // Integrate curved laser backbone + compute transverse wave ripple coordinates
+  const MAX_RAY_STEPS = 240;
+  let rayBackbone = [];
+
+  function computeLaserRay(t) {
+    const cFlowScale = 0.22; // coupling strength of ether flow drag on laser
+    const cEff = 1.0;
+    let x = laser.x + 0.55 * Math.cos(laser.angle);
+    let y = laser.y + 0.55 * Math.sin(laser.angle);
+    const [, , n0] = sampleEther(x, y);
+    let kx = n0 * Math.cos(laser.angle);
+    let ky = n0 * Math.sin(laser.angle);
+
+    const pts = [];
+    const dt = 0.11;
+    let arcS = 0;
+
+    function rhs(sx, sy, skx, sky) {
+      const [vx, vy, n, vortMag] = sampleEther(sx, sy);
+      const km = Math.hypot(skx, sky);
+      const [dndx, dndy, dvx, dvy] = gradEther(sx, sy, skx, sky);
+      const drx = (cEff / n) * (skx / km) + cFlowScale * vx;
+      const dry = (cEff / n) * (sky / km) + cFlowScale * vy;
+      const dkx = (cEff * km / (n * n)) * dndx - cFlowScale * dvx;
+      const dky = (cEff * km / (n * n)) * dndy - cFlowScale * dvy;
+      return [drx, dry, dkx, dky, n, vortMag, Math.hypot(vx, vy)];
+    }
+
+    for (let s = 0; s < MAX_RAY_STEPS; s++) {
+      const [vx, vy, n, vortMag] = sampleEther(x, y);
+      const vMag = Math.hypot(vx, vy);
+      pts.push({ x, y, s: arcS, n, vortMag, vMag });
+
+      if (Math.abs(x) > WORLD_X + 1.2 || Math.abs(y) > WORLD_Y + 1.2) break;
+
+      const k1 = rhs(x, y, kx, ky);
+      const k2 = rhs(x + 0.5*dt*k1[0], y + 0.5*dt*k1[1], kx + 0.5*dt*k1[2], ky + 0.5*dt*k1[3]);
+      const k3 = rhs(x + 0.5*dt*k2[0], y + 0.5*dt*k2[1], kx + 0.5*dt*k2[2], ky + 0.5*dt*k2[3]);
+      const k4 = rhs(x + dt*k3[0], y + dt*k3[1], kx + dt*k3[2], ky + dt*k3[3]);
+
+      const nx = x + (dt / 6) * (k1[0] + 2*k2[0] + 2*k3[0] + k4[0]);
+      const ny = y + (dt / 6) * (k1[1] + 2*k2[1] + 2*k3[1] + k4[1]);
+      arcS += Math.hypot(nx - x, ny - y);
+      x = nx;
+      y = ny;
+      kx += (dt / 6) * (k1[2] + 2*k2[2] + 2*k3[2] + k4[2]);
+      ky += (dt / 6) * (k1[3] + 2*k2[3] + 2*k3[3] + k4[3]);
+    }
+    rayBackbone = pts;
+  }
+
+  // ------------------------------------------------------------------
+  // Mouse Interaction (Drag Laser, Rotate Aim Handle, Click to Add Vortex/Lens)
+  // ------------------------------------------------------------------
+  let dragMode = null; // "move_laser" | "aim_laser" | null
+  let pointerDownPos = [0, 0];
+  let movedSinceDown = false;
+
+  function getAimHandleWorld() {
+    return [laser.x + 1.35 * Math.cos(laser.angle), laser.y + 1.35 * Math.sin(laser.angle)];
+  }
+
+  viewport.addEventListener("pointerdown", (e) => {
+    const rect = viewport.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    pointerDownPos = [sx, sy];
+    movedSinceDown = false;
+
+    const { vp } = getCamera();
+    const pLaser = worldToScreen(laser.x, laser.y, 0.25, vp);
+    const [ax, ay] = getAimHandleWorld();
+    const pAim = worldToScreen(ax, ay, 0.25, vp);
+
+    if (pAim && Math.hypot(sx - pAim[0], sy - pAim[1]) < 22) {
+      dragMode = "aim_laser";
+      viewport.setPointerCapture(e.pointerId);
+    } else if (pLaser && Math.hypot(sx - pLaser[0], sy - pLaser[1]) < 24) {
+      dragMode = "move_laser";
+      viewport.setPointerCapture(e.pointerId);
+    } else {
+      dragMode = "pending_click";
+    }
+  });
+
+  viewport.addEventListener("pointermove", (e) => {
+    const rect = viewport.getBoundingClientRect();
+    const sx = e.clientX - rect.left;
+    const sy = e.clientY - rect.top;
+    if (Math.hypot(sx - pointerDownPos[0], sy - pointerDownPos[1]) > 5) movedSinceDown = true;
+
+    const { vp } = getCamera();
+    const [wx, wy] = screenToWorldPlane(sx, sy, vp);
+
+    if (dragMode === "move_laser") {
+      laser.x = Math.max(-WORLD_X + 0.6, Math.min(WORLD_X - 0.6, wx));
+      laser.y = Math.max(-WORLD_Y + 0.6, Math.min(WORLD_Y - 0.6, wy));
+    } else if (dragMode === "aim_laser") {
+      laser.angle = Math.atan2(wy - laser.y, wx - laser.x);
+    } else {
+      // Hover cursor hint
+      const pLaser = worldToScreen(laser.x, laser.y, 0.25, vp);
+      const [ax, ay] = getAimHandleWorld();
+      const pAim = worldToScreen(ax, ay, 0.25, vp);
+      if ((pAim && Math.hypot(sx - pAim[0], sy - pAim[1]) < 22) || (pLaser && Math.hypot(sx - pLaser[0], sy - pLaser[1]) < 24)) {
+        viewport.style.cursor = "grab";
+      } else {
+        viewport.style.cursor = "crosshair";
+      }
+    }
+  });
+
+  viewport.addEventListener("pointerup", (e) => {
+    if (dragMode === "pending_click" && !movedSinceDown) {
+      const rect = viewport.getBoundingClientRect();
+      const sx = e.clientX - rect.left;
+      const sy = e.clientY - rect.top;
+      const { vp } = getCamera();
+      const [wx, wy] = screenToWorldPlane(sx, sy, vp);
+      if (Math.abs(wx) <= WORLD_X && Math.abs(wy) <= WORLD_Y) {
+        if (activeTool === "vortex_ccw") {
+          vortices.push({ x: wx, y: wy, gamma: 4.8, rc: 0.75 });
+        } else if (activeTool === "vortex_cw") {
+          vortices.push({ x: wx, y: wy, gamma: -4.8, rc: 0.75 });
+        } else {
+          lenses.push({ x: wx, y: wy, dn: 0.75, sigma: 1.35 });
+        }
+      }
+    }
+    dragMode = null;
+  });
+
+  // UI Buttons & Sliders
+  document.querySelectorAll(".tool-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".tool-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      activeTool = btn.dataset.tool;
+    });
+  });
+  tiltSlider.addEventListener("input", () => {
+    tiltDeg = parseFloat(tiltSlider.value);
+    tiltVal.textContent = `${tiltDeg}\u00b0`;
+  });
+  rippleSlider.addEventListener("input", () => {
+    rippleScale = parseFloat(rippleSlider.value);
+    rippleVal.textContent = rippleScale.toFixed(1) + "x";
+  });
+  playBtn.addEventListener("click", () => {
+    paused = !paused;
+    playBtn.textContent = paused ? "Play" : "Pause";
+  });
+  clearBtn.addEventListener("click", () => { vortices = []; lenses = []; });
+  presetBtn.addEventListener("click", loadPreset);
+
+  // ------------------------------------------------------------------
+  // Elastic Particle Sea Physics Update + Laser Ribbon Build
+  // ------------------------------------------------------------------
+  function updateElasticSea(dt, t) {
+    const springK = 16.0;
+    const damping = 5.5;
+    for (let i = 0; i < N_PART; i++) {
+      const x0 = basePos[i * 2];
+      const y0 = basePos[i * 2 + 1];
+      const px = x0 + partDisp[i * 3];
+      const py = y0 + partDisp[i * 3 + 1];
+
+      // 1) Fluid vortex swirl + density attraction toward lenses
+      let fx = -springK * partDisp[i * 3];
+      let fy = -springK * partDisp[i * 3 + 1];
+      let nLoc = 1.0, vortLoc = 0.0;
+
+      for (const v of vortices) {
+        const dx = px - v.x, dy = py - v.y;
+        const r2 = dx * dx + dy * dy + v.rc * v.rc;
+        const swirl = v.gamma / r2;
+        // Tangential elastic swirl + gentle core pinch
+        fx += -dy * swirl * 2.2 - dx * (0.45 / r2);
+        fy += dx * swirl * 2.2 - dy * (0.45 / r2);
+        const core = Math.exp(-(dx * dx + dy * dy) / (2 * v.rc * v.rc * 1.8));
+        vortLoc += Math.abs(v.gamma) * core;
+      }
+      for (const l of lenses) {
+        const dx = x0 - l.x, dy = y0 - l.y;
+        const g = Math.exp(-(dx * dx + dy * dy) / (2 * l.sigma * l.sigma));
+        // Compress lattice inward to visually raise particle density!
+        fx -= dx * l.dn * g * 6.5;
+        fy -= dy * l.dn * g * 6.5;
+        nLoc += l.dn * g;
+      }
+
+      partVel[i * 2]     += (fx - damping * partVel[i * 2]) * dt;
+      partVel[i * 2 + 1] += (fy - damping * partVel[i * 2 + 1]) * dt;
+      partDisp[i * 3]     += partVel[i * 2] * dt;
+      partDisp[i * 3 + 1] += partVel[i * 2 + 1] * dt;
+
+      // Keep swirling particles from drifting indefinitely off-grid (periodic-spring feel)
+      const dispMag = Math.hypot(partDisp[i * 3], partDisp[i * 3 + 1]);
+      if (dispMag > 1.35) {
+        partDisp[i * 3] *= 1.35 / dispMag;
+        partDisp[i * 3 + 1] *= 1.35 / dispMag;
+      }
+
+      const wx = x0 + partDisp[i * 3];
+      const wy = y0 + partDisp[i * 3 + 1];
+      // Vertical 3D elastic relief: vortices dip slightly, dense wells bulge/dip, ambient ripple
+      let wz = -0.18 * Math.min(2.0, vortLoc) + 0.16 * (nLoc - 1.0);
+
+      // Couple laser beam proximity to transverse 3D ether vibration!
+      let beamGlow = 0.0;
+      for (let b = 0; b < rayBackbone.length; b += 4) {
+        const rp = rayBackbone[b];
+        const d2 = (wx - rp.x) ** 2 + (wy - rp.y) ** 2;
+        if (d2 < 0.75) {
+          const prox = Math.exp(-d2 * 3.5);
+          beamGlow = Math.max(beamGlow, prox);
+          wz += 0.14 * prox * Math.sin(4.2 * rp.n * rp.s - 10.5 * t);
+        }
+      }
+
+      partPosBuf[i * 3] = wx;
+      partPosBuf[i * 3 + 1] = wy;
+      partPosBuf[i * 3 + 2] = wz;
+
+      // Color encoding: calm deep cyan-blue -> warm violet/gold in dense/vortex zones -> bright cyan near laser
+      const densityBoost = Math.min(1.0, (nLoc - 1.0) * 1.15);
+      const vortBoost = Math.min(1.0, vortLoc * 0.22);
+      partColBuf[i * 3]     = 0.16 + 0.72 * vortBoost + 0.55 * densityBoost + 0.30 * beamGlow;
+      partColBuf[i * 3 + 1] = 0.44 + 0.25 * densityBoost + 0.52 * beamGlow;
+      partColBuf[i * 3 + 2] = 0.78 - 0.35 * vortBoost + 0.22 * beamGlow;
+
+      partSizeBuf[i] = 2.6 + 2.4 * densityBoost + 2.2 * vortBoost + 2.8 * beamGlow;
+    }
+  }
+
+  function buildLaserMesh(t) {
+    const nPts = rayBackbone.length;
+    if (nPts < 2) return { glowVerts: new Float32Array(0), coreVerts: new Float32Array(0) };
+
+    // 1) Transverse oscillating wave core (GL_LINE_STRIP) + glowing ribbon (GL_TRIANGLE_STRIP)
+    const corePos = new Float32Array(nPts * 3);
+    const coreCol = new Float32Array(nPts * 4);
+    const ribbonPos = new Float32Array(nPts * 2 * 3);
+    const ribbonCol = new Float32Array(nPts * 2 * 4);
+
+    let phaseAccum = 0.0;
+    for (let i = 0; i < nPts; i++) {
+      const p = rayBackbone[i];
+      const pPrev = rayBackbone[Math.max(0, i - 1)];
+      const pNext = rayBackbone[Math.min(nPts - 1, i + 1)];
+      let tx = pNext.x - pPrev.x, ty = pNext.y - pPrev.y;
+      const tm = Math.hypot(tx, ty) || 1.0;
+      tx /= tm; ty /= tm;
+      // Normal perpendicular to beam in xy plane
+      const nx = -ty, ny = tx;
+
+      if (i > 0) {
+        const ds = Math.hypot(p.x - pPrev.x, p.y - pPrev.y);
+        // Local spatial wavenumber increases with refractive index n & ether flow!
+        phaseAccum += ds * (3.6 * p.n + 0.95 * p.vMag);
+      }
+
+      // Transverse ripple amplitude swells when passing vortices or dense regions!
+      const disturbance = Math.min(1.0, 0.38 * p.vortMag + 0.85 * (p.n - 1.0) + 0.18 * p.vMag);
+      const amp = rippleScale * (0.045 + 0.30 * disturbance);
+      const waveVal = Math.sin(phaseAccum - 11.0 * t);
+
+      const wx = p.x + nx * amp * waveVal;
+      const wy = p.y + ny * amp * waveVal;
+      const wz = 0.25 + 0.14 * amp * Math.cos(phaseAccum - 11.0 * t);
+
+      corePos[i * 3] = wx;
+      corePos[i * 3 + 1] = wy;
+      corePos[i * 3 + 2] = wz;
+
+      // Bright cyan-white core shifting toward electric magenta/gold inside intense vortices
+      coreCol[i * 4]     = Math.min(1.0, 0.45 + 0.55 * disturbance);
+      coreCol[i * 4 + 1] = 0.96 - 0.28 * disturbance;
+      coreCol[i * 4 + 2] = 1.0;
+      coreCol[i * 4 + 3] = 0.98;
+
+      // Soft outer glow triangle strip around oscillating wave
+      const wHalf = 0.16 + 0.18 * disturbance;
+      ribbonPos[i * 6]     = wx + nx * wHalf;
+      ribbonPos[i * 6 + 1] = wy + ny * wHalf;
+      ribbonPos[i * 6 + 2] = wz;
+      ribbonPos[i * 6 + 3] = wx - nx * wHalf;
+      ribbonPos[i * 6 + 4] = wy - ny * wHalf;
+      ribbonPos[i * 6 + 5] = wz;
+
+      for (let side = 0; side < 2; side++) {
+        const idx4 = (i * 2 + side) * 4;
+        ribbonCol[idx4]     = 0.15 + 0.65 * disturbance;
+        ribbonCol[idx4 + 1] = 0.72 - 0.25 * disturbance;
+        ribbonCol[idx4 + 2] = 1.0;
+        ribbonCol[idx4 + 3] = 0.24;
+      }
+    }
+    return { corePos, coreCol, ribbonPos, ribbonCol, nPts };
+  }
+
+  // ------------------------------------------------------------------
+  // 2D Overlay HUD for Laser Emitter, Handles & Vortex/Lens Markers
+  // ------------------------------------------------------------------
+  function drawHudOverlay(vp) {
+    hudCtx.clearRect(0, 0, width, height);
+
+    // Draw vortex icons (swirling rings)
+    for (const v of vortices) {
+      const p = worldToScreen(v.x, v.y, 0.05, vp);
+      if (!p) continue;
+      hudCtx.strokeStyle = v.gamma > 0 ? "rgba(251, 146, 60, 0.85)" : "rgba(244, 63, 94, 0.85)";
+      hudCtx.lineWidth = 1.6;
+      hudCtx.beginPath();
+      hudCtx.arc(p[0], p[1], 13, 0, 1.65 * Math.PI);
+      hudCtx.stroke();
+      hudCtx.fillStyle = v.gamma > 0 ? "#fdba74" : "#fda4af";
+      hudCtx.font = "10.5px sans-serif";
+      hudCtx.fillText(v.gamma > 0 ? "CCW Vortex" : "CW Vortex", p[0] + 16, p[1] + 4);
+    }
+
+    // Draw high-density lens markers
+    for (const l of lenses) {
+      const p = worldToScreen(l.x, l.y, 0.15, vp);
+      if (!p) continue;
+      hudCtx.strokeStyle = "rgba(167, 139, 250, 0.85)";
+      hudCtx.setLineDash([4, 3]);
+      hudCtx.lineWidth = 1.5;
+      hudCtx.beginPath();
+      hudCtx.arc(p[0], p[1], 18, 0, 2 * Math.PI);
+      hudCtx.stroke();
+      hudCtx.setLineDash([]);
+      hudCtx.fillStyle = "#ddd6fe";
+      hudCtx.font = "10.5px sans-serif";
+      hudCtx.fillText(`Dense n=${(1 + l.dn).toFixed(2)}`, p[0] + 21, p[1] + 4);
+    }
+
+    // Draw Laser Emitter & Draggable Aim Knob
+    const pLas = worldToScreen(laser.x, laser.y, 0.25, vp);
+    const [ax, ay] = getAimHandleWorld();
+    const pAim = worldToScreen(ax, ay, 0.25, vp);
+    if (pLas && pAim) {
+      hudCtx.strokeStyle = "#38bdf8";
+      hudCtx.lineWidth = 3.0;
+      hudCtx.beginPath();
+      hudCtx.moveTo(pLas[0], pLas[1]);
+      hudCtx.lineTo(pAim[0], pAim[1]);
+      hudCtx.stroke();
+
+      // Laser housing circle
+      hudCtx.fillStyle = "#0f172a";
+      hudCtx.strokeStyle = "#38bdf8";
+      hudCtx.lineWidth = 2.6;
+      hudCtx.beginPath();
+      hudCtx.arc(pLas[0], pLas[1], 11, 0, 2 * Math.PI);
+      hudCtx.fill();
+      hudCtx.stroke();
+
+      // Glowing aim handle
+      hudCtx.fillStyle = "#fde047";
+      hudCtx.strokeStyle = "#040711";
+      hudCtx.lineWidth = 1.6;
+      hudCtx.beginPath();
+      hudCtx.arc(pAim[0], pAim[1], 6.5, 0, 2 * Math.PI);
+      hudCtx.fill();
+      hudCtx.stroke();
+
+      hudCtx.fillStyle = "#e2e8f0";
+      hudCtx.font = "11px sans-serif";
+      hudCtx.fillText("Drag Laser", pLas[0] - 26, pLas[1] + 24);
+      hudCtx.fillStyle = "#fde047";
+      hudCtx.fillText("Aim", pAim[0] + 10, pAim[1] + 4);
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Main WebGL Render Loop
+  // ------------------------------------------------------------------
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+
+  let lastTs = performance.now(), fpsCount = 0, fpsTimer = 0, fpsVal = 60;
+
+  function frame(now) {
+    const rawDt = Math.max(0, Math.min(0.033, (now - lastTs) * 0.001));
+    lastTs = now;
+    const dt = paused ? 0.0 : rawDt;
+    simTime += dt;
+
+    fpsCount++;
+    fpsTimer += rawDt;
+    if (fpsTimer >= 0.35) {
+      fpsVal = Math.round(fpsCount / fpsTimer);
+      fpsCount = 0; fpsTimer = 0;
+    }
+    statsBadge.textContent = `WebGL (${N_PART} particles) | ${vortices.length} vortices, ${lenses.length} dense | ${fpsVal} FPS`;
+
+    computeLaserRay(simTime);
+    if (!paused) updateElasticSea(dt, simTime);
+    else if (simTime === 0) updateElasticSea(0.016, 0);
+
+    const { proj, view, vp } = getCamera();
+    gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+    gl.clearColor(0.016, 0.027, 0.067, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    // 1) Draw WebGL Ether Particle Sea
+    gl.useProgram(progParticles);
+    gl.uniformMatrix4fv(gl.getUniformLocation(progParticles, "uProj"), false, proj);
+    gl.uniformMatrix4fv(gl.getUniformLocation(progParticles, "uView"), false, view);
+
+    const locPos = gl.getAttribLocation(progParticles, "aPos");
+    const locCol = gl.getAttribLocation(progParticles, "aColor");
+    const locSize = gl.getAttribLocation(progParticles, "aSize");
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufPartPos);
+    gl.bufferData(gl.ARRAY_BUFFER, partPosBuf, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(locPos);
+    gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufPartCol);
+    gl.bufferData(gl.ARRAY_BUFFER, partColBuf, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(locCol);
+    gl.vertexAttribPointer(locCol, 3, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, bufPartSize);
+    gl.bufferData(gl.ARRAY_BUFFER, partSizeBuf, gl.DYNAMIC_DRAW);
+    gl.enableVertexAttribArray(locSize);
+    gl.vertexAttribPointer(locSize, 1, gl.FLOAT, false, 0, 0);
+
+    gl.drawArrays(gl.POINTS, 0, N_PART);
+
+    // 2) Draw WebGL Rippling Laser Beam (Glow Ribbon + Crisp Core)
+    const mesh = buildLaserMesh(simTime);
+    if (mesh.nPts >= 2) {
+      gl.useProgram(progLines);
+      gl.uniformMatrix4fv(gl.getUniformLocation(progLines, "uProj"), false, proj);
+      gl.uniformMatrix4fv(gl.getUniformLocation(progLines, "uView"), false, view);
+
+      const lPos = gl.getAttribLocation(progLines, "aPos");
+      const lCol = gl.getAttribLocation(progLines, "aColor");
+
+      // Outer glow ribbon
+      gl.bindBuffer(gl.ARRAY_BUFFER, bufLinePos);
+      gl.bufferData(gl.ARRAY_BUFFER, mesh.ribbonPos, gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(lPos);
+      gl.vertexAttribPointer(lPos, 3, gl.FLOAT, false, 0, 0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, bufLineCol);
+      gl.bufferData(gl.ARRAY_BUFFER, mesh.ribbonCol, gl.DYNAMIC_DRAW);
+      gl.enableVertexAttribArray(lCol);
+      gl.vertexAttribPointer(lCol, 4, gl.FLOAT, false, 0, 0);
+
+      gl.drawArrays(gl.TRIANGLE_STRIP, 0, mesh.nPts * 2);
+
+      // Bright transverse oscillating laser line
+      gl.lineWidth(2.2);
+      gl.bindBuffer(gl.ARRAY_BUFFER, bufLinePos);
+      gl.bufferData(gl.ARRAY_BUFFER, mesh.corePos, gl.DYNAMIC_DRAW);
+      gl.vertexAttribPointer(lPos, 3, gl.FLOAT, false, 0, 0);
+
+      gl.bindBuffer(gl.ARRAY_BUFFER, bufLineCol);
+      gl.bufferData(gl.ARRAY_BUFFER, mesh.coreCol, gl.DYNAMIC_DRAW);
+      gl.vertexAttribPointer(lCol, 4, gl.FLOAT, false, 0, 0);
+
+      gl.drawArrays(gl.LINE_STRIP, 0, mesh.nPts);
+    }
+
+    drawHudOverlay(vp);
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,791 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Cube-Sphere Wave Field — Khối Lập Phương Tĩnh &amp; Quả Cầu Động (WebGL 3D)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #030712; color: #e2e8f0;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    user-select: none;
+  }
+  #glCanvas, #hudCanvas {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    display: block;
+  }
+  #hudCanvas { pointer-events: none; }
+  .topbar {
+    position: absolute; top: 12px; left: 12px; right: 12px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; padding: 10px 14px;
+    background: rgba(6, 11, 26, 0.85);
+    border: 1px solid rgba(96, 165, 250, 0.25);
+    border-radius: 10px;
+    backdrop-filter: blur(8px);
+    z-index: 10;
+  }
+  .title-block h1 {
+    font-size: 14px; font-weight: 700;
+    background: linear-gradient(90deg, #38bdf8, #fde68a, #fb7185);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    letter-spacing: 0.2px;
+  }
+  .title-block p {
+    font-size: 11px; color: #94a3b8; margin-top: 2px;
+  }
+  .controls {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
+  }
+  button {
+    background: rgba(15, 23, 42, 0.92); color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 7px; padding: 5px 10px; font-size: 11.5px; font-weight: 600;
+    cursor: pointer; transition: all 0.14s ease;
+  }
+  button:hover { border-color: #38bdf8; color: #ffffff; }
+  button.active {
+    background: rgba(56, 189, 248, 0.24);
+    border-color: #38bdf8; color: #ffffff;
+    box-shadow: 0 0 12px rgba(56, 189, 248, 0.25);
+  }
+  .slider-group {
+    display: flex; align-items: center; gap: 5px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-radius: 7px; padding: 4px 8px;
+    font-size: 11px; color: #cbd5e1;
+  }
+  .slider-group input[type="range"] {
+    width: 64px; accent-color: #38bdf8; cursor: pointer;
+  }
+  .bottom-left {
+    position: absolute; left: 12px; bottom: 12px; max-width: 475px;
+    background: rgba(6, 11, 26, 0.85);
+    border: 1px solid rgba(96, 165, 250, 0.22);
+    border-radius: 10px; padding: 10px 13px;
+    font-size: 11.5px; line-height: 1.48; color: #cbd5e1;
+    backdrop-filter: blur(8px); z-index: 10; pointer-events: none;
+  }
+  .bottom-left b.gold { color: #fde68a; }
+  .bottom-left b.cyan { color: #38bdf8; }
+  .bottom-left b.red { color: #fb7185; }
+  .bottom-right {
+    position: absolute; right: 12px; bottom: 12px;
+    background: rgba(6, 11, 26, 0.86);
+    border: 1px solid rgba(52, 211, 153, 0.3);
+    border-radius: 8px; padding: 7px 12px;
+    font-family: Consolas, monospace; font-size: 11.5px; color: #6ee7b7;
+    z-index: 10; pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="glCanvas"></canvas>
+<canvas id="hudCanvas"></canvas>
+
+<div class="topbar">
+  <div class="title-block">
+    <h1>Cube-Sphere Wave Field — Khối Lập Phương Tĩnh &amp; Quả Cầu Động</h1>
+    <p>Kéo chuột xoay 3D · Cuộn zoom · Click vào lưới lập phương để kích xung phản xạ gương</p>
+  </div>
+  <div class="controls">
+    <button class="mode-btn active" data-mode="grid_535">Đảo Pha (5×3×5 · 75 ô)</button>
+    <button class="mode-btn" data-mode="grid_646">Siêu Lưới (6×4×6 · 144 ô)</button>
+    <button class="mode-btn" data-mode="grid_848">Đại Vũ Trụ (8×4×8 · 256 ô)</button>
+    <button class="view-btn active" data-view="shells_3d">Vỏ Cầu Khối 3D</button>
+    <button class="view-btn" data-view="layers_3">3 Tầng Giao Thoa</button>
+    <button class="view-btn" data-view="slice_y">Mặt Cắt Y</button>
+    <button id="pulseBtn">Xung Cộng Hưởng</button>
+    <button id="playBtn">Tạm Dừng</button>
+    <div class="slider-group">
+      <span>Nhịp đập</span>
+      <input id="pulseSlider" type="range" min="0.4" max="2.4" step="0.1" value="1.1" />
+      <span id="pulseVal">1.1x</span>
+    </div>
+    <div class="slider-group">
+      <span>Tự quay</span>
+      <input id="spinSlider" type="range" min="0.3" max="2.5" step="0.1" value="1.2" />
+      <span id="spinVal">1.2x</span>
+    </div>
+    <div class="slider-group">
+      <span>Dội gương</span>
+      <input id="bounceSlider" type="range" min="0.2" max="1.4" step="0.05" value="0.95" />
+      <span id="bounceVal">0.95</span>
+    </div>
+    <div class="slider-group">
+      <span>Số lớp vỏ</span>
+      <input id="shellSlider" type="range" min="2" max="5" step="1" value="3" />
+      <span id="shellVal">3</span>
+    </div>
+    <div class="slider-group">
+      <span>Mặt cắt Y</span>
+      <input id="sliceSlider" type="range" min="-1.6" max="1.6" step="0.1" value="0.0" />
+      <span id="sliceVal">0.0</span>
+    </div>
+  </div>
+</div>
+
+<div class="bottom-left">
+  <b class="gold">Khung Gương Lập Phương Tĩnh:</b> Không gian chia thành các ô lập phương tĩnh đóng vai trò mặt gương giới hạn sóng. Bên trong mỗi ô, <b class="cyan">xoáy cầu động</b> tự quay và co giãn nhịp nhàng (<b class="cyan">Xanh = Nén đặc</b> ↔ <b class="red">Đỏ = Giãn nở</b>). Khi mặt sóng chạm tới 6 thành lập phương, chúng dội ngược lại giao thoa với sóng lân cận tạo thành hoa văn đứng hình học.
+</div>
+
+<div class="bottom-right" id="statsBadge">WebGL | 75 Cubes · 75 Vortices | 60 FPS</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const glCanvas = document.getElementById('glCanvas');
+  const hudCanvas = document.getElementById('hudCanvas');
+  const hud = hudCanvas.getContext('2d');
+  const gl = glCanvas.getContext('webgl', { antialias: true, alpha: false });
+  if (!gl) {
+    alert('WebGL không được hỗ trợ trên trình duyệt này.');
+    return;
+  }
+
+  // UI elements
+  const modeBtns = Array.from(document.querySelectorAll('.mode-btn'));
+  const viewBtns = Array.from(document.querySelectorAll('.view-btn'));
+  const pulseBtn = document.getElementById('pulseBtn');
+  const playBtn = document.getElementById('playBtn');
+  const pulseSlider = document.getElementById('pulseSlider');
+  const spinSlider = document.getElementById('spinSlider');
+  const bounceSlider = document.getElementById('bounceSlider');
+  const shellSlider = document.getElementById('shellSlider');
+  const sliceSlider = document.getElementById('sliceSlider');
+  const pulseVal = document.getElementById('pulseVal');
+  const spinVal = document.getElementById('spinVal');
+  const bounceVal = document.getElementById('bounceVal');
+  const shellVal = document.getElementById('shellVal');
+  const sliceVal = document.getElementById('sliceVal');
+  const statsBadge = document.getElementById('statsBadge');
+
+  // Simulation settings
+  let mode = 'grid_535'; // grid_535 (75) | grid_646 (144) | grid_848 (256)
+  let viewMode = 'shells_3d'; // shells_3d | layers_3 | slice_y
+  let paused = false;
+  let simTime = 0;
+  let pulseSpeed = 1.1;
+  let spinSpeed = 1.2;
+  let wallBounce = 0.95;
+  let shellCount = 3;
+  let sliceY = 0.0;
+  let burstAmp = 0.0;
+  let burstPhase = 0.0;
+
+  // Camera orbit
+  let camYaw = 0.62;
+  let camPitch = 0.44;
+  let camDist = 17.5;
+  let dragActive = false;
+  let dragMoved = false;
+  let lastMouseX = 0;
+  let lastMouseY = 0;
+
+  // FPS
+  let frameCount = 0;
+  let lastFpsTs = performance.now();
+  let currentFps = 60;
+
+  let W = window.innerWidth;
+  let H = window.innerHeight;
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    glCanvas.width = Math.floor(W * dpr);
+    glCanvas.height = Math.floor(H * dpr);
+    hudCanvas.width = Math.floor(W * dpr);
+    hudCanvas.height = Math.floor(H * dpr);
+    hud.setTransform(dpr, 0, 0, dpr, 0, 0);
+    gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // --- Shaders ---
+  const vsSource = `
+    attribute vec3 aPos;
+    attribute vec4 aColor;
+    attribute float aSize;
+    uniform mat4 uMVP;
+    uniform float uPointScale;
+    varying vec4 vColor;
+    void main() {
+      vec4 clip = uMVP * vec4(aPos, 1.0);
+      gl_Position = clip;
+      float w = max(clip.w, 0.5);
+      gl_PointSize = clamp(aSize * uPointScale / w, 1.3, 20.0);
+      vColor = aColor;
+    }
+  `;
+  const fsSource = `
+    precision mediump float;
+    uniform float uIsPoint;
+    varying vec4 vColor;
+    void main() {
+      if (uIsPoint > 0.5) {
+        vec2 c = gl_PointCoord - vec2(0.5);
+        float r2 = dot(c, c);
+        if (r2 > 0.25) discard;
+        float glow = exp(-r2 * 10.0);
+        gl_FragColor = vec4(vColor.rgb, vColor.a * glow);
+      } else {
+        gl_FragColor = vColor;
+      }
+    }
+  `;
+
+  function compileShader(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    return sh;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vsSource));
+  gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fsSource));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const locPos = gl.getAttribLocation(prog, 'aPos');
+  const locColor = gl.getAttribLocation(prog, 'aColor');
+  const locSize = gl.getAttribLocation(prog, 'aSize');
+  const locMVP = gl.getUniformLocation(prog, 'uMVP');
+  const locPointScale = gl.getUniformLocation(prog, 'uPointScale');
+  const locIsPoint = gl.getUniformLocation(prog, 'uIsPoint');
+  gl.enableVertexAttribArray(locPos);
+  gl.enableVertexAttribArray(locColor);
+  gl.enableVertexAttribArray(locSize);
+
+  const posBuf = gl.createBuffer();
+  const colBuf = gl.createBuffer();
+  const sizeBuf = gl.createBuffer();
+
+  // --- Matrix Math ---
+  function matPerspective(fovRad, aspect, near, far) {
+    const f = 1.0 / Math.tan(fovRad * 0.5);
+    const nf = 1.0 / (near - far);
+    return new Float32Array([
+      f / aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) * nf, -1,
+      0, 0, (2 * far * near) * nf, 0
+    ]);
+  }
+  function matLookAt(eye, center, up) {
+    let zx = eye[0] - center[0], zy = eye[1] - center[1], zz = eye[2] - center[2];
+    let len = Math.hypot(zx, zy, zz) || 1;
+    zx /= len; zy /= len; zz /= len;
+    let xx = up[1] * zz - up[2] * zy;
+    let xy = up[2] * zx - up[0] * zz;
+    let xz = up[0] * zy - up[1] * zx;
+    len = Math.hypot(xx, xy, xz) || 1;
+    xx /= len; xy /= len; xz /= len;
+    const yx = zy * xz - zz * xy;
+    const yy = zz * xx - zx * xz;
+    const yz = zx * xy - zy * xx;
+    return new Float32Array([
+      xx, yx, zx, 0,
+      xy, yy, zy, 0,
+      xz, yz, zz, 0,
+      -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
+      -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
+      -(zx * eye[0] + zy * eye[1] + zz * eye[2]),
+      1
+    ]);
+  }
+  function matMul(a, b) {
+    const out = new Float32Array(16);
+    for (let c = 0; c < 4; c++) {
+      for (let r = 0; r < 4; r++) {
+        out[c * 4 + r] =
+          a[0 * 4 + r] * b[c * 4 + 0] +
+          a[1 * 4 + r] * b[c * 4 + 1] +
+          a[2 * 4 + r] * b[c * 4 + 2] +
+          a[3 * 4 + r] * b[c * 4 + 3];
+      }
+    }
+    return out;
+  }
+
+  function getCameraMatrix() {
+    const ex = camDist * Math.cos(camPitch) * Math.sin(camYaw);
+    const ey = camDist * Math.sin(camPitch);
+    const ez = camDist * Math.cos(camPitch) * Math.cos(camYaw);
+    const proj = matPerspective(42 * Math.PI / 180, W / Math.max(H, 1), 0.2, 100.0);
+    const view = matLookAt([ex, ey, ez], [0, 0, 0], [0, 1, 0]);
+    return matMul(proj, view);
+  }
+
+  function projectToScreen(x, y, z, mvp) {
+    const cx = mvp[0]*x + mvp[4]*y + mvp[8]*z + mvp[12];
+    const cy = mvp[1]*x + mvp[5]*y + mvp[9]*z + mvp[13];
+    const cw = mvp[3]*x + mvp[7]*y + mvp[11]*z + mvp[15];
+    if (cw <= 0.1) return null;
+    return {
+      x: (cx / cw * 0.5 + 0.5) * W,
+      y: (0.5 - cy / cw * 0.5) * H
+    };
+  }
+
+  // Lattice configuration helper
+  function getLatticeSpec() {
+    if (mode === 'grid_646') {
+      return { cx: 6, cy: 4, cz: 6, cellSize: 2.05, ptsCore: 16, ptsShell: 22, ringPts: 8, checker: true };
+    } else if (mode === 'grid_848') {
+      return { cx: 8, cy: 4, cz: 8, cellSize: 1.75, ptsCore: 12, ptsShell: 14, ringPts: 6, checker: true };
+    }
+    return { cx: 5, cy: 3, cz: 5, cellSize: 2.35, ptsCore: 24, ptsShell: 36, ringPts: 10, checker: true };
+  }
+
+  // Fibonacci Vortex Sphere Template (max 160 pts)
+  const MAX_SPHERE_PTS = 160;
+  const sphereBase = new Float32Array(MAX_SPHERE_PTS * 3);
+  {
+    const golden = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < MAX_SPHERE_PTS; i++) {
+      const y = 1 - (i / (MAX_SPHERE_PTS - 1)) * 2;
+      const r = Math.sqrt(Math.max(0, 1 - y * y));
+      const theta = golden * i;
+      sphereBase[i * 3]     = Math.cos(theta) * r;
+      sphereBase[i * 3 + 1] = y;
+      sphereBase[i * 3 + 2] = Math.sin(theta) * r;
+    }
+  }
+
+  // Dynamic WebGL Buffers
+  const MAX_VERTS = 82000;
+  const posArr = new Float32Array(MAX_VERTS * 3);
+  const colArr = new Float32Array(MAX_VERTS * 4);
+  const sizeArr = new Float32Array(MAX_VERTS);
+
+  function pushVert(idx, x, y, z, r, g, b, a, sz) {
+    posArr[idx * 3] = x;
+    posArr[idx * 3 + 1] = y;
+    posArr[idx * 3 + 2] = z;
+    colArr[idx * 4] = r;
+    colArr[idx * 4 + 1] = g;
+    colArr[idx * 4 + 2] = b;
+    colArr[idx * 4 + 3] = a;
+    sizeArr[idx] = sz;
+  }
+
+  function flushDraw(count, drawMode, pointScale, isPoint) {
+    if (count <= 0) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, posArr.subarray(0, count * 3), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, colBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, colArr.subarray(0, count * 4), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locColor, 4, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, sizeBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, sizeArr.subarray(0, count), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locSize, 1, gl.FLOAT, false, 0, 0);
+
+    gl.uniform1f(locPointScale, pointScale);
+    gl.uniform1f(locIsPoint, isPoint ? 1.0 : 0.0);
+    gl.drawArrays(drawMode, 0, count);
+  }
+
+  // Polarity color (+1 = Electric Cyan/Blue compressed, -1 = Crimson/Amber expanded)
+  function polColor(val) {
+    const t = Math.max(-1, Math.min(1, val));
+    if (t >= 0) {
+      return [0.22 * (1 - t) + 0.14 * t, 0.55 * (1 - t) + 0.86 * t, 0.78 * (1 - t) + 1.00 * t];
+    }
+    const s = -t;
+    return [0.22 * (1 - s) + 1.00 * s, 0.55 * (1 - s) + 0.28 * s, 0.78 * (1 - s) + 0.36 * s];
+  }
+
+  function renderFrame(mvp) {
+    gl.uniformMatrix4fv(locMVP, false, mvp);
+    const spec = getLatticeSpec();
+    const L = spec.cellSize;
+    const halfL = L * 0.5;
+    const minX = -spec.cx * halfL, maxX = spec.cx * halfL;
+    const minY = -spec.cy * halfL, maxY = spec.cy * halfL;
+    const minZ = -spec.cz * halfL, maxZ = spec.cz * halfL;
+
+    const omegaP = 2.1 * pulseSpeed;
+    const omegaS = 1.9 * spinSpeed;
+
+    // 1. Translucent Cube Mirror Walls (selected interior & outer mirror quads flashed by wall impact!)
+    let v = 0;
+    const wallFlash = 0.5 + 0.5 * Math.cos(omegaP * simTime); // Peaks when spheres hit walls!
+    const quadAlpha = 0.032 + 0.038 * wallBounce * Math.pow(wallFlash, 2);
+    const qCol = [0.62, 0.82, 1.0, quadAlpha];
+
+    // Draw horizontal & vertical interior mirror slices cleanly
+    for (let ix = 0; ix <= spec.cx; ix++) {
+      const x = minX + ix * L;
+      const al = (ix === 0 || ix === spec.cx) ? quadAlpha * 0.55 : quadAlpha * 1.15;
+      const c = [0.60, 0.84, 1.0, al];
+      pushVert(v++, x, minY, minZ, ...c, 1); pushVert(v++, x, maxY, minZ, ...c, 1); pushVert(v++, x, maxY, maxZ, ...c, 1);
+      pushVert(v++, x, minY, minZ, ...c, 1); pushVert(v++, x, maxY, maxZ, ...c, 1); pushVert(v++, x, minY, maxZ, ...c, 1);
+    }
+    for (let iz = 0; iz <= spec.cz; iz++) {
+      const z = minZ + iz * L;
+      const al = (iz === 0 || iz === spec.cz) ? quadAlpha * 0.55 : quadAlpha * 1.15;
+      const c = [0.98, 0.75, 0.82, al * 0.8];
+      pushVert(v++, minX, minY, z, ...c, 1); pushVert(v++, maxX, minY, z, ...c, 1); pushVert(v++, maxX, maxY, z, ...c, 1);
+      pushVert(v++, minX, minY, z, ...c, 1); pushVert(v++, maxX, maxY, z, ...c, 1); pushVert(v++, minX, maxY, z, ...c, 1);
+    }
+    flushDraw(v, gl.TRIANGLES, 1.0, false);
+
+    // 2. Cube Mirror Lattice Wireframe Lines (crisp translucent cubic mirror edges)
+    v = 0;
+    const edgeCol = [0.58, 0.78, 0.98, 0.28 + 0.14 * wallBounce * wallFlash];
+    for (let iy = 0; iy <= spec.cy; iy++) {
+      const y = minY + iy * L;
+      for (let iz = 0; iz <= spec.cz; iz++) {
+        const z = minZ + iz * L;
+        pushVert(v++, minX, y, z, ...edgeCol, 1);
+        pushVert(v++, maxX, y, z, ...edgeCol, 1);
+      }
+      for (let ix = 0; ix <= spec.cx; ix++) {
+        const x = minX + ix * L;
+        pushVert(v++, x, y, minZ, ...edgeCol, 1);
+        pushVert(v++, x, y, maxZ, ...edgeCol, 1);
+      }
+    }
+    for (let ix = 0; ix <= spec.cx; ix++) {
+      const x = minX + ix * L;
+      for (let iz = 0; iz <= spec.cz; iz++) {
+        const z = minZ + iz * L;
+        pushVert(v++, x, minY, z, ...edgeCol, 1);
+        pushVert(v++, x, maxY, z, ...edgeCol, 1);
+      }
+    }
+    flushDraw(v, gl.LINES, 1.0, false);
+
+    // 3. Points: Either (A1) 3D Concentric Spherical/Cubic-Harmonic Wave Shells per Cube OR (A2) 3 Simultaneous Vertical Interference Strata + (B) Rotating Vortex Cores
+    v = 0;
+    const szScale = Math.min(1.0, L / 2.45);
+    const spanX = spec.cx * L;
+    const spanZ = spec.cz * L;
+    const kSpatial = (Math.PI * 2.0) / (L * 0.48);
+
+    if (viewMode === 'layers_3' || viewMode === 'slice_y') {
+      const strataYs = viewMode === 'layers_3'
+        ? [minY + 0.5 * L, 0.0, maxY - 0.5 * L]
+        : [sliceY];
+      const GN = viewMode === 'layers_3' ? 58 : 86;
+      for (let li = 0; li < strataYs.length; li++) {
+        const sy = strataYs[li];
+        const yParity = (viewMode === 'layers_3' && (li & 1) === 1) ? -1.0 : 1.0;
+        for (let gz = 0; gz < GN; gz++) {
+          const z = minZ + (gz / (GN - 1)) * spanZ;
+          const czIdx = Math.min(spec.cz - 1, Math.floor((z - minZ) / L));
+          const lz = z - (minZ + (czIdx + 0.5) * L);
+
+          for (let gx = 0; gx < GN; gx++) {
+            const x = minX + (gx / (GN - 1)) * spanX;
+            const cxIdx = Math.min(spec.cx - 1, Math.floor((x - minX) / L));
+            const lx = x - (minX + (cxIdx + 0.5) * L);
+
+            const parity = spec.checker ? ((((cxIdx + czIdx) & 1) === 0 ? 1.0 : -1.0) * yParity) : 1.0;
+            const rCenter = Math.hypot(lx, viewMode === 'slice_y' ? sliceY * 0.55 : 0.0, lz);
+            const dWallX1 = halfL - lx, dWallX2 = halfL + lx;
+            const dWallZ1 = halfL - lz, dWallZ2 = halfL + lz;
+
+            const wOut = Math.cos(kSpatial * rCenter - omegaP * simTime);
+            const wRefX = Math.cos(kSpatial * (halfL + dWallX1) - omegaP * simTime) +
+                          Math.cos(kSpatial * (halfL + dWallX2) - omegaP * simTime);
+            const wRefZ = Math.cos(kSpatial * (halfL + dWallZ1) - omegaP * simTime) +
+                          Math.cos(kSpatial * (halfL + dWallZ2) - omegaP * simTime);
+            const wDiag = Math.cos(kSpatial * (Math.abs(lx) + Math.abs(lz)) * 0.72 - omegaP * simTime);
+
+            const psi = parity * (0.48 * wOut + wallBounce * 0.32 * (wRefX + wRefZ) + wallBounce * 0.25 * wDiag)
+                      + burstAmp * Math.cos(kSpatial * Math.hypot(x, sy, z) - omegaP * (simTime - burstPhase));
+
+            const amp = Math.max(-1.25, Math.min(1.25, psi * 0.72));
+            const absA = Math.abs(amp);
+            if (absA < (viewMode === 'slice_y' ? 0.08 : 0.12)) continue;
+
+            const col = polColor(amp);
+            const nearWall = Math.exp(-Math.pow(Math.min(dWallX1, dWallX2, dWallZ1, dWallZ2), 2) / 0.025);
+            pushVert(
+              v++, x, sy + amp * (viewMode === 'slice_y' ? 0.26 : 0.22 * szScale), z,
+              Math.min(1, col[0] + nearWall * 0.35),
+              Math.min(1, col[1] + nearWall * 0.35),
+              Math.min(1, col[2] + nearWall * 0.35),
+              0.22 + 0.70 * Math.min(absA * 0.92 + nearWall * 0.24, 1.0),
+              (viewMode === 'slice_y' ? (2.5 + 3.0 * absA + 1.2 * nearWall) : (2.3 + 2.8 * absA + 1.1 * nearWall)) * szScale
+            );
+          }
+        }
+      }
+    }
+
+    // (B) Inside every Cube Cell: Rotating Vortex Core (+ full breathing wave ring when in slice_y mode)
+    for (let iy = 0; iy < spec.cy; iy++) {
+      const cyCenter = minY + (iy + 0.5) * L;
+      for (let iz = 0; iz < spec.cz; iz++) {
+        const czCenter = minZ + (iz + 0.5) * L;
+        for (let ix = 0; ix < spec.cx; ix++) {
+          const cxCenter = minX + (ix + 0.5) * L;
+          const parity = spec.checker ? (((ix + iy + iz) & 1) === 0 ? 1.0 : -1.0) : 1.0;
+
+          const beat = parity * Math.sin(omegaP * simTime);
+          const pol = -beat;
+          const coreR = viewMode === 'slice_y' ? halfL * (0.42 + 0.32 * beat) : halfL * (0.28 + 0.14 * beat);
+          const sc = polColor(pol);
+          const spinAng = omegaS * simTime * parity + (ix * 0.5 + iy * 0.4 + iz * 0.7);
+
+          // 1. Spinning inner vortex sphere core
+          for (let p = 0; p < spec.ptsCore; p++) {
+            const x0 = sphereBase[p * 3];
+            const y0 = sphereBase[p * 3 + 1];
+            const z0 = sphereBase[p * 3 + 2];
+            const eqFactor = 1.0 - Math.abs(y0);
+            const swirl = spinAng + eqFactor * 1.6 * parity;
+            const cSw = Math.cos(swirl), sSw = Math.sin(swirl);
+            const vx = x0 * cSw - z0 * sSw;
+            const vz = x0 * sSw + z0 * cSw;
+            pushVert(
+              v++,
+              cxCenter + vx * coreR,
+              cyCenter + y0 * coreR * 0.92,
+              czCenter + vz * coreR,
+              sc[0] * 1.1, sc[1] * 1.1, sc[2] * 1.1,
+              0.72 + 0.24 * eqFactor,
+              (2.8 + 1.8 * eqFactor) * szScale
+            );
+          }
+          // Bright still fulcrum core dot
+          pushVert(v++, cxCenter, cyCenter, czCenter, 1.0, 0.97, 0.90, 0.96, 6.8 * szScale);
+
+          // Wall-bounce ring inside cube when in slice_y mode
+          if (viewMode === 'slice_y') {
+            const bounceProg = Math.abs(beat);
+            if (wallBounce > 0.1 && bounceProg > 0.35) {
+              const wallR = halfL * (1.02 - (bounceProg - 0.35) * 0.75);
+              const wc = polColor(-pol * 0.9);
+              const rAlpha = (bounceProg - 0.35) * 0.85 * Math.min(wallBounce, 1.0);
+              for (let k = 0; k < spec.ringPts; k++) {
+                const a = (k / spec.ringPts) * Math.PI * 2 + spinAng * 0.3;
+                pushVert(v++, cxCenter + Math.cos(a) * wallR, cyCenter, czCenter + Math.sin(a) * wallR, wc[0], wc[1], wc[2], rAlpha, 3.2 * szScale);
+              }
+            }
+          }
+
+          // Concentric 3D wave shells are drawn in separate GL_LINES pass below for razor-sharp nested geometry
+        }
+      }
+    }
+
+    flushDraw(v, gl.POINTS, 34.0, true);
+
+    // 4. Concentric 3D Spherical -> Cubic-Mirror Reflected Wave Shell Rings (crisp continuous 3D geometry per cube!)
+    if (viewMode === 'shells_3d') {
+      v = 0;
+      const segs = mode === 'grid_848' ? 12 : (mode === 'grid_646' ? 14 : 18);
+      for (let iy = 0; iy < spec.cy; iy++) {
+        const cyCenter = minY + (iy + 0.5) * L;
+        for (let iz = 0; iz < spec.cz; iz++) {
+          const czCenter = minZ + (iz + 0.5) * L;
+          for (let ix = 0; ix < spec.cx; ix++) {
+            const cxCenter = minX + (ix + 0.5) * L;
+            const parity = spec.checker ? (((ix + iy + iz) & 1) === 0 ? 1.0 : -1.0) : 1.0;
+            const spinAng = omegaS * simTime * parity + (ix * 0.5 + iy * 0.4 + iz * 0.7);
+
+            for (let s = 0; s < shellCount; s++) {
+              const phaseFrac = ((s / shellCount) + simTime * pulseSpeed * 0.34 + (parity < 0 ? 0.5 : 0.0)) % 1.0;
+              const rBase = halfL * (0.30 + 0.68 * phaseFrac);
+              const waveSign = Math.cos(phaseFrac * Math.PI * 2.0 + burstAmp * 2.0) * parity;
+              const shCol = polColor(waveSign);
+              const bounceMod = wallBounce * Math.sin(phaseFrac * Math.PI);
+              const alpha = (0.28 + 0.56 * Math.sin(phaseFrac * Math.PI)) * (0.65 + 0.35 * Math.abs(waveSign));
+              const tilt = spinAng * (s % 2 === 0 ? 0.45 : -0.35);
+              const ct = Math.cos(tilt), st = Math.sin(tilt);
+
+              // Draw 3 orthogonal cubic-harmonic deformed rings (XZ equatorial, XY tilted, YZ tilted)
+              for (let rPlane = 0; rPlane < 3; rPlane++) {
+                let prevX = 0, prevY = 0, prevZ = 0;
+                for (let k = 0; k <= segs; k++) {
+                  const ang = (k / segs) * Math.PI * 2;
+                  const ca = Math.cos(ang), sa = Math.sin(ang);
+                  let ux, uy, uz;
+                  if (rPlane === 0) {
+                    ux = ca * ct - sa * st; uy = 0; uz = ca * st + sa * ct;
+                  } else if (rPlane === 1) {
+                    ux = ca * ct; uy = sa; uz = ca * st;
+                  } else {
+                    ux = -sa * st; uy = ca; uz = sa * ct;
+                  }
+                  // Cubic harmonic K4 = x^4 + y^4 + z^4 mirror-wall bounce deformation
+                  const k4 = ux * ux * ux * ux + uy * uy * uy * uy + uz * uz * uz * uz;
+                  const rLocal = rBase * (1.0 - 0.22 * bounceMod * (k4 - 0.35));
+                  const px = cxCenter + Math.max(-halfL, Math.min(halfL, ux * rLocal));
+                  const py = cyCenter + Math.max(-halfL, Math.min(halfL, uy * rLocal));
+                  const pz = czCenter + Math.max(-halfL, Math.min(halfL, uz * rLocal));
+                  if (k > 0) {
+                    pushVert(v++, prevX, prevY, prevZ, shCol[0], shCol[1], shCol[2], alpha, 1);
+                    pushVert(v++, px, py, pz, shCol[0], shCol[1], shCol[2], alpha, 1);
+                  }
+                  prevX = px; prevY = py; prevZ = pz;
+                }
+              }
+            }
+          }
+        }
+      }
+      flushDraw(v, gl.LINES, 1.0, false);
+    }
+  }
+
+  function drawHud(mvp) {
+    hud.clearRect(0, 0, W, H);
+    const spec = getLatticeSpec();
+    const totalCubes = spec.cx * spec.cy * spec.cz;
+
+    // Label top cube mirror & center vortex cell cleanly
+    const topP = projectToScreen(0, spec.cy * spec.cellSize * 0.5 + 0.35, 0, mvp);
+    if (topP) {
+      hud.font = '600 12px "Segoe UI", system-ui, sans-serif';
+      const txt = `Khung Gương Lập Phương (${spec.cx}×${spec.cy}×${spec.cz} = ${totalCubes} ô)`;
+      const tw = hud.measureText(txt).width + 18;
+      hud.fillStyle = 'rgba(6, 11, 26, 0.78)';
+      hud.strokeStyle = 'rgba(253, 230, 138, 0.45)';
+      hud.lineWidth = 1;
+      hud.beginPath();
+      hud.roundRect(topP.x - tw * 0.5, topP.y - 20, tw, 22, 6);
+      hud.fill();
+      hud.stroke();
+      hud.fillStyle = '#fde68a';
+      hud.fillText(txt, topP.x - tw * 0.5 + 9, topP.y - 5);
+    }
+
+    // Legend pill in bottom-right above FPS
+    const lx = W - 216, ly = H - 108;
+    hud.fillStyle = 'rgba(6, 11, 26, 0.84)';
+    hud.strokeStyle = 'rgba(96, 165, 250, 0.3)';
+    hud.beginPath();
+    hud.roundRect(lx, ly, 204, 54, 8);
+    hud.fill();
+    hud.stroke();
+    hud.font = '600 11px "Segoe UI", system-ui, sans-serif';
+    hud.fillStyle = '#38bdf8';
+    hud.fillText('● Xanh: Xoáy cầu co nén vào tâm', lx + 10, ly + 20);
+    hud.fillStyle = '#fb7185';
+    hud.fillText('● Đỏ: Sóng nở chạm gương dội lại', lx + 10, ly + 40);
+  }
+
+  // --- Pointer / UI Events ---
+  glCanvas.addEventListener('pointerdown', (e) => {
+    dragActive = true;
+    dragMoved = false;
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+    glCanvas.setPointerCapture(e.pointerId);
+  });
+  glCanvas.addEventListener('pointermove', (e) => {
+    if (!dragActive) return;
+    const dx = e.clientX - lastMouseX;
+    const dy = e.clientY - lastMouseY;
+    if (Math.hypot(dx, dy) > 3) dragMoved = true;
+    camYaw -= dx * 0.0065;
+    camPitch = Math.max(-0.35, Math.min(1.38, camPitch + dy * 0.0065));
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+  });
+  glCanvas.addEventListener('pointerup', () => {
+    if (dragActive && !dragMoved) {
+      burstAmp = 0.85;
+      burstPhase = simTime;
+    }
+    dragActive = false;
+  });
+  glCanvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    camDist = Math.max(7.0, Math.min(26.0, camDist + e.deltaY * 0.01));
+  }, { passive: false });
+
+  function setViewMode(nextView) {
+    viewMode = nextView;
+    viewBtns.forEach(b => b.classList.toggle('active', b.dataset.view === nextView));
+  }
+  viewBtns.forEach(btn => btn.addEventListener('click', () => setViewMode(btn.dataset.view)));
+  modeBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      mode = btn.dataset.mode;
+      modeBtns.forEach(b => b.classList.toggle('active', b === btn));
+    });
+  });
+  pulseBtn.addEventListener('click', () => {
+    burstAmp = 0.95;
+    burstPhase = simTime;
+  });
+  playBtn.addEventListener('click', () => {
+    paused = !paused;
+    playBtn.textContent = paused ? 'Tiếp Tục' : 'Tạm Dừng';
+    playBtn.classList.toggle('active', paused);
+  });
+  pulseSlider.addEventListener('input', () => {
+    pulseSpeed = parseFloat(pulseSlider.value);
+    pulseVal.textContent = pulseSpeed.toFixed(1) + 'x';
+  });
+  spinSlider.addEventListener('input', () => {
+    spinSpeed = parseFloat(spinSlider.value);
+    spinVal.textContent = spinSpeed.toFixed(1) + 'x';
+  });
+  bounceSlider.addEventListener('input', () => {
+    wallBounce = parseFloat(bounceSlider.value);
+    bounceVal.textContent = wallBounce.toFixed(2);
+  });
+  shellSlider.addEventListener('input', () => {
+    shellCount = parseInt(shellSlider.value, 10);
+    shellVal.textContent = String(shellCount);
+    setViewMode('shells_3d');
+  });
+  sliceSlider.addEventListener('input', () => {
+    sliceY = parseFloat(sliceSlider.value);
+    sliceVal.textContent = sliceY.toFixed(1);
+    setViewMode('slice_y');
+  });
+
+  // --- Main Loop ---
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.disable(gl.DEPTH_TEST);
+
+  let lastTs = performance.now();
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.035, (now - lastTs) / 1000);
+    lastTs = now;
+
+    if (!paused) {
+      simTime += dt;
+      burstAmp *= Math.exp(-dt * 1.1);
+    }
+
+    gl.clearColor(0.012, 0.027, 0.070, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    const mvp = getCameraMatrix();
+    renderFrame(mvp);
+    drawHud(mvp);
+
+    frameCount++;
+    if (now - lastFpsTs >= 500) {
+      currentFps = Math.round((frameCount * 1000) / (now - lastFpsTs));
+      frameCount = 0;
+      lastFpsTs = now;
+      const spec = getLatticeSpec();
+      const totalCubes = spec.cx * spec.cy * spec.cz;
+      statsBadge.textContent = `WebGL | ${totalCubes} Cubes · ${totalCubes} Vortices | ${currentFps} FPS`;
+    }
+  }
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

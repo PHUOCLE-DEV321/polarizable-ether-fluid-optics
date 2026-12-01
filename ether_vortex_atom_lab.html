@@ -1,0 +1,924 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Ultra-Detailed 3D Ether Vortex-Atom &amp; Hydro-Optical Lab (WebGL)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #02050e; color: #e2e8f0;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    user-select: none;
+  }
+  #glCanvas, #hudCanvas {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    display: block;
+  }
+  #hudCanvas { pointer-events: none; }
+
+  .topbar {
+    position: absolute; top: 10px; left: 10px; right: 10px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 9px 13px;
+    background: rgba(5, 10, 24, 0.86);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 10px;
+    backdrop-filter: blur(10px);
+    z-index: 10;
+  }
+  .title-block h1 {
+    font-size: 13.5px; font-weight: 700;
+    background: linear-gradient(90deg, #38bdf8, #a7f3d0, #fbbf24);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .title-block p { font-size: 10.5px; color: #94a3b8; margin-top: 2px; }
+
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  button {
+    background: rgba(15, 23, 42, 0.92); color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 6px; padding: 4px 9px; font-size: 11px; font-weight: 600;
+    cursor: pointer; transition: all 0.14s ease;
+  }
+  button:hover { border-color: #38bdf8; color: #ffffff; }
+  button.active {
+    background: rgba(14, 165, 233, 0.26);
+    border-color: #38bdf8; color: #ffffff;
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.24);
+  }
+  button.layer-btn.active {
+    background: rgba(16, 185, 129, 0.22);
+    border-color: #34d399; color: #ecfdf5;
+  }
+
+  .slider-group {
+    display: flex; align-items: center; gap: 5px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-radius: 6px; padding: 3px 7px;
+    font-size: 10.5px; color: #cbd5e1;
+  }
+  .slider-group input[type="range"] { width: 58px; accent-color: #38bdf8; cursor: pointer; }
+
+  .side-panel {
+    position: absolute; left: 10px; bottom: 10px; width: 325px;
+    background: rgba(5, 10, 24, 0.86);
+    border: 1px solid rgba(56, 189, 248, 0.22);
+    border-radius: 10px; padding: 10px 12px;
+    font-size: 11px; line-height: 1.45; color: #cbd5e1;
+    backdrop-filter: blur(10px); z-index: 10;
+  }
+  .side-panel h2 { font-size: 11.5px; color: #38bdf8; margin-bottom: 6px; letter-spacing: 0.3px; }
+  .layer-row { display: flex; flex-wrap: wrap; gap: 5px; margin-bottom: 8px; }
+  .telemetry-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 5px;
+    border-top: 1px solid rgba(148, 163, 184, 0.16);
+    padding-top: 7px; margin-top: 4px;
+    font-family: Consolas, monospace; font-size: 10.5px;
+  }
+  .tel-item {
+    background: rgba(15, 23, 42, 0.68);
+    border-radius: 5px; padding: 4px 6px;
+  }
+  .tel-label { color: #94a3b8; font-size: 9.5px; display: block; }
+  .tel-val { color: #fde68a; font-weight: 700; }
+
+  .bottom-right {
+    position: absolute; right: 10px; bottom: 10px;
+    background: rgba(5, 10, 24, 0.88);
+    border: 1px solid rgba(52, 211, 153, 0.32);
+    border-radius: 8px; padding: 6px 11px;
+    font-family: Consolas, monospace; font-size: 11px; color: #6ee7b7;
+    z-index: 10; pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="glCanvas"></canvas>
+<canvas id="hudCanvas"></canvas>
+
+<div class="topbar">
+  <div class="title-block">
+    <h1>Phòng Thí Nghiệm Xoáy Nguyên Tử Ê-te 3D (Kelvin – Tesla – Lagally Hydro-Optics)</h1>
+    <p>Kéo xoay 3D · Cuộn zoom · Click không gian phát xung Sóng Dọc S &amp; bùng dòng chảy Ê-te</p>
+  </div>
+  <div class="controls">
+    <button class="topo-btn active" data-topo="torus">Vòng Xuyến Kelvin</button>
+    <button class="topo-btn" data-topo="trefoil">Nút Xoáy Trefoil (2,3)</button>
+    <button class="topo-btn" data-topo="helmholtz">Cặp Xoáy Helmholtz</button>
+    <button id="pulseBtn">Kích Sóng Dọc S</button>
+    <button id="playBtn">Tạm Dừng</button>
+    <div class="slider-group">
+      <span>Xoáy Γ</span>
+      <input id="gammaSlider" type="range" min="0.4" max="2.4" step="0.1" value="1.3" />
+      <span id="gammaVal">1.3</span>
+    </div>
+    <div class="slider-group">
+      <span>Hút Lagally</span>
+      <input id="sinkSlider" type="range" min="0.0" max="2.0" step="0.1" value="0.8" />
+      <span id="sinkVal">0.8</span>
+    </div>
+    <div class="slider-group">
+      <span>Chiết suất n</span>
+      <input id="lensSlider" type="range" min="0.2" max="2.2" step="0.1" value="1.1" />
+      <span id="lensVal">1.1</span>
+    </div>
+  </div>
+</div>
+
+<div class="side-panel">
+  <h2>Cấu Trúc Lớp Vật Lý (Bật / Tắt Từng Lớp)</h2>
+  <div class="layer-row">
+    <button class="layer-btn active" data-layer="core">Lõi Sợi Xoáy</button>
+    <button class="layer-btn active" data-layer="tracers">2600 Hạt Dòng</button>
+    <button class="layer-btn active" data-layer="rays">Tia Sáng RK4</button>
+    <button class="layer-btn active" data-layer="flux">Đường Sức Từ ω</button>
+    <button class="layer-btn active" data-layer="pressure">Phễu Áp Suất P(r)</button>
+  </div>
+  <div style="font-size:10.5px; color:#94a3b8; margin-bottom:4px;">
+    Tia sáng tuân theo <span style="color:#fde68a;font-family:Consolas,monospace;">dr/dt = (c/n)k̂ + v_ether</span>: tia thuận chiều xoáy (trên) và nghịch chiều (dưới) bị kéo lệch bất đối xứng quanh lõi Ê-te.
+  </div>
+  <div class="telemetry-grid">
+    <div class="tel-item"><span class="tel-label">Lưu số Γ / |∇×v|_max</span><span class="tel-val" id="telGamma">--</span></div>
+    <div class="tel-item"><span class="tel-label">Chiết suất đỉnh n_max</span><span class="tel-val" id="telNmax">--</span></div>
+    <div class="tel-item"><span class="tel-label">Lệch tia thuận Δθ+</span><span class="tel-val" id="telRayPro">--</span></div>
+    <div class="tel-item"><span class="tel-label">Lệch tia nghịch Δθ-</span><span class="tel-val" id="telRayRet">--</span></div>
+  </div>
+</div>
+
+<div class="bottom-right" id="statsBadge">WebGL | Vòng Xuyến Kelvin | 60 FPS</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const glCanvas = document.getElementById('glCanvas');
+  const hudCanvas = document.getElementById('hudCanvas');
+  const hud = hudCanvas.getContext('2d');
+  const gl = glCanvas.getContext('webgl', { antialias: true, alpha: false });
+  if (!gl) {
+    alert('WebGL không được hỗ trợ.');
+    return;
+  }
+
+  // UI refs
+  const topoBtns = Array.from(document.querySelectorAll('.topo-btn'));
+  const layerBtns = Array.from(document.querySelectorAll('.layer-btn'));
+  const pulseBtn = document.getElementById('pulseBtn');
+  const playBtn = document.getElementById('playBtn');
+  const gammaSlider = document.getElementById('gammaSlider');
+  const sinkSlider = document.getElementById('sinkSlider');
+  const lensSlider = document.getElementById('lensSlider');
+  const gammaVal = document.getElementById('gammaVal');
+  const sinkVal = document.getElementById('sinkVal');
+  const lensVal = document.getElementById('lensVal');
+  const telGamma = document.getElementById('telGamma');
+  const telNmax = document.getElementById('telNmax');
+  const telRayPro = document.getElementById('telRayPro');
+  const telRayRet = document.getElementById('telRayRet');
+  const statsBadge = document.getElementById('statsBadge');
+
+  // Physics & UI state
+  let topology = 'torus'; // torus | trefoil | helmholtz
+  const layers = { core: true, tracers: true, rays: true, flux: true, pressure: true };
+  let paused = false;
+  let simTime = 0;
+  let gammaScale = 1.3;
+  let sinkScale = 0.8;
+  let lensScale = 1.1;
+
+  // Spherical S-wave pulse bursts
+  const pulses = []; // { r, alpha }
+
+  // Camera
+  let camYaw = 0.52;
+  let camPitch = 0.42;
+  let camDist = 14.2;
+  let dragActive = false;
+  let dragMoved = false;
+  let lastMouseX = 0;
+  let lastMouseY = 0;
+
+  // FPS
+  let frameCount = 0;
+  let lastFpsTs = performance.now();
+  let currentFps = 60;
+
+  let W = window.innerWidth, H = window.innerHeight;
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    glCanvas.width = Math.floor(W * dpr);
+    glCanvas.height = Math.floor(H * dpr);
+    hudCanvas.width = Math.floor(W * dpr);
+    hudCanvas.height = Math.floor(H * dpr);
+    hud.setTransform(dpr, 0, 0, dpr, 0, 0);
+    gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // --- WebGL Shaders ---
+  const vsSource = `
+    attribute vec3 aPos;
+    attribute vec4 aColor;
+    attribute float aSize;
+    uniform mat4 uMVP;
+    uniform float uPointScale;
+    varying vec4 vColor;
+    void main() {
+      vec4 clip = uMVP * vec4(aPos, 1.0);
+      gl_Position = clip;
+      float w = max(clip.w, 0.5);
+      gl_PointSize = clamp(aSize * uPointScale / w, 1.2, 18.0);
+      vColor = aColor;
+    }
+  `;
+  const fsSource = `
+    precision mediump float;
+    uniform float uIsPoint;
+    varying vec4 vColor;
+    void main() {
+      if (uIsPoint > 0.5) {
+        vec2 c = gl_PointCoord - vec2(0.5);
+        float r2 = dot(c, c);
+        if (r2 > 0.25) discard;
+        float glow = exp(-r2 * 10.5);
+        gl_FragColor = vec4(vColor.rgb, vColor.a * glow);
+      } else {
+        gl_FragColor = vColor;
+      }
+    }
+  `;
+
+  function compileShader(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    return sh;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vsSource));
+  gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fsSource));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const locPos = gl.getAttribLocation(prog, 'aPos');
+  const locColor = gl.getAttribLocation(prog, 'aColor');
+  const locSize = gl.getAttribLocation(prog, 'aSize');
+  const locMVP = gl.getUniformLocation(prog, 'uMVP');
+  const locPointScale = gl.getUniformLocation(prog, 'uPointScale');
+  const locIsPoint = gl.getUniformLocation(prog, 'uIsPoint');
+  gl.enableVertexAttribArray(locPos);
+  gl.enableVertexAttribArray(locColor);
+  gl.enableVertexAttribArray(locSize);
+
+  const posBuf = gl.createBuffer();
+  const colBuf = gl.createBuffer();
+  const sizeBuf = gl.createBuffer();
+
+  // Matrix math
+  function matPerspective(fovRad, aspect, near, far) {
+    const f = 1.0 / Math.tan(fovRad * 0.5);
+    const nf = 1.0 / (near - far);
+    return new Float32Array([
+      f / aspect, 0, 0, 0, 0, f, 0, 0, 0, 0, (far + near) * nf, -1, 0, 0, (2 * far * near) * nf, 0
+    ]);
+  }
+  function matLookAt(eye, center, up) {
+    let zx = eye[0] - center[0], zy = eye[1] - center[1], zz = eye[2] - center[2];
+    let len = Math.hypot(zx, zy, zz) || 1;
+    zx /= len; zy /= len; zz /= len;
+    let xx = up[1] * zz - up[2] * zy, xy = up[2] * zx - up[0] * zz, xz = up[0] * zy - up[1] * zx;
+    len = Math.hypot(xx, xy, xz) || 1; xx /= len; xy /= len; xz /= len;
+    const yx = zy * xz - zz * xy, yy = zz * xx - zx * xz, yz = zx * xy - zy * xx;
+    return new Float32Array([
+      xx, yx, zx, 0, xy, yy, zy, 0, xz, yz, zz, 0,
+      -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
+      -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
+      -(zx * eye[0] + zy * eye[1] + zz * eye[2]), 1
+    ]);
+  }
+  function matMul(a, b) {
+    const out = new Float32Array(16);
+    for (let c = 0; c < 4; c++) {
+      for (let r = 0; r < 4; r++) {
+        out[c * 4 + r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+      }
+    }
+    return out;
+  }
+  function getCameraMatrix() {
+    const ex = camDist * Math.cos(camPitch) * Math.sin(camYaw);
+    const ey = camDist * Math.sin(camPitch);
+    const ez = camDist * Math.cos(camPitch) * Math.cos(camYaw);
+    return matMul(matPerspective(42 * Math.PI / 180, W / Math.max(H, 1), 0.2, 120.0), matLookAt([ex, ey, ez], [0, 0, 0], [0, 1, 0]));
+  }
+  function projectToScreen(x, y, z, mvp) {
+    const cx = mvp[0]*x + mvp[4]*y + mvp[8]*z + mvp[12];
+    const cy = mvp[1]*x + mvp[5]*y + mvp[9]*z + mvp[13];
+    const cw = mvp[3]*x + mvp[7]*y + mvp[11]*z + mvp[15];
+    if (cw <= 0.1) return null;
+    return { x: (cx / cw * 0.5 + 0.5) * W, y: (0.5 - cy / cw * 0.5) * H };
+  }
+
+  // Dynamic WebGL buffers
+  const MAX_VERTS = 24000;
+  const posArr = new Float32Array(MAX_VERTS * 3);
+  const colArr = new Float32Array(MAX_VERTS * 4);
+  const sizeArr = new Float32Array(MAX_VERTS);
+  function pushVert(idx, x, y, z, r, g, b, a, sz) {
+    posArr[idx * 3] = x; posArr[idx * 3 + 1] = y; posArr[idx * 3 + 2] = z;
+    colArr[idx * 4] = r; colArr[idx * 4 + 1] = g; colArr[idx * 4 + 2] = b; colArr[idx * 4 + 3] = a;
+    sizeArr[idx] = sz;
+  }
+  function flushDraw(count, drawMode, pointScale, isPoint) {
+    if (count <= 0) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, posArr.subarray(0, count * 3), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, colBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, colArr.subarray(0, count * 4), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locColor, 4, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, sizeBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, sizeArr.subarray(0, count), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locSize, 1, gl.FLOAT, false, 0, 0);
+    gl.uniform1f(locPointScale, pointScale);
+    gl.uniform1f(locIsPoint, isPoint ? 1.0 : 0.0);
+    gl.drawArrays(drawMode, 0, count);
+  }
+
+  // --- Precomputed Trefoil Knot Biot-Savart Nodes ---
+  const KNOT_N = 20;
+  const knotPts = [];
+  for (let i = 0; i < KNOT_N; i++) {
+    const t = (i / KNOT_N) * Math.PI * 2;
+    const x = (2.0 + 0.88 * Math.cos(3 * t)) * Math.cos(2 * t);
+    const y = 0.88 * Math.sin(3 * t);
+    const z = (2.0 + 0.88 * Math.cos(3 * t)) * Math.sin(2 * t);
+    // Tangent derivative
+    const dt = 0.01;
+    const tp = t + dt;
+    const xp = (2.0 + 0.88 * Math.cos(3 * tp)) * Math.cos(2 * tp);
+    const yp = 0.88 * Math.sin(3 * tp);
+    const zp = (2.0 + 0.88 * Math.cos(3 * tp)) * Math.sin(2 * tp);
+    const tx = xp - x, ty = yp - y, tz = zp - z;
+    const tl = Math.hypot(tx, ty, tz) || 1;
+    knotPts.push({ x, y, z, tx: tx / tl, ty: ty / tl, tz: tz / tl });
+  }
+
+  // --- Analytic Ether Flow Velocity & Refractive Index Field ---
+  function evalRingVelocity(x, y, z, ringY, signDir, R, vOut) {
+    const rho = Math.hypot(x, z) + 1e-4;
+    const erx = x / rho, erz = z / rho;
+    const epx = -z / rho, epz = x / rho;
+    const drho = rho - R;
+    const dy = y - ringY;
+    const r2 = drho * drho + dy * dy + 0.28;
+    const pol = (gammaScale * 1.55 * signDir) / r2;
+    const tor = (gammaScale * 1.45) / (r2 + 0.55);
+    vOut[0] += pol * (-dy * erx) + tor * epx;
+    vOut[1] += pol * drho;
+    vOut[2] += pol * (-dy * erz) + tor * epz;
+  }
+
+  function evalEtherField(x, y, z) {
+    const v = [0, 0, 0];
+    if (topology === 'torus') {
+      evalRingVelocity(x, y, z, 0.0, 1.0, 2.25, v);
+      // Global azimuthal vortex shear frame-drag
+      const r2xy = x * x + z * z + 1.1;
+      const swirl = (gammaScale * 2.1) / r2xy;
+      v[0] += -z * swirl;
+      v[2] +=  x * swirl;
+    } else if (topology === 'helmholtz') {
+      evalRingVelocity(x, y, z, -1.25,  1.0, 2.0, v);
+      evalRingVelocity(x, y, z,  1.25, -1.0, 2.0, v);
+      const r2xy = x * x + z * z + 1.2;
+      const swirl = (gammaScale * 1.65) / r2xy;
+      v[0] += -z * swirl;
+      v[2] +=  x * swirl;
+    } else {
+      // Biot-Savart trefoil knot + global swirl
+      const gCoeff = gammaScale * 0.55;
+      for (let i = 0; i < KNOT_N; i++) {
+        const kn = knotPts[i];
+        const rx = x - kn.x, ry = y - kn.y, rz = z - kn.z;
+        const d2 = rx * rx + ry * ry + rz * rz + 0.42;
+        const inv = gCoeff / (d2 * Math.sqrt(d2));
+        // dl x r
+        v[0] += (kn.ty * rz - kn.tz * ry) * inv;
+        v[1] += (kn.tz * rx - kn.tx * rz) * inv;
+        v[2] += (kn.tx * ry - kn.ty * rx) * inv;
+      }
+      const r2xy = x * x + z * z + 1.3;
+      const swirl = (gammaScale * 1.45) / r2xy;
+      v[0] += -z * swirl;
+      v[2] +=  x * swirl;
+    }
+
+    // Lagally radial sink inflow + soft polar recycle
+    if (sinkScale > 0.01) {
+      const rSph = Math.hypot(x, y, z) + 0.05;
+      const fSink = (-sinkScale * 2.3) / Math.pow(rSph * rSph + 0.95, 1.35);
+      v[0] += x * fSink;
+      v[1] += y * fSink;
+      v[2] += z * fSink;
+    }
+
+    // Refractive index n(r) = exp(M_lens / sqrt(r^2 + 1.35)) + dynamic shear bump
+    const rLen = Math.hypot(x, y, z);
+    const vMag2 = v[0]*v[0] + v[1]*v[1] + v[2]*v[2];
+    const nVal = Math.exp((lensScale * 0.92) / Math.sqrt(rLen * rLen + 1.25)) + 0.015 * Math.min(vMag2, 8.0);
+    return { vx: v[0], vy: v[1], vz: v[2], vMag: Math.sqrt(vMag2), n: nVal };
+  }
+
+  // --- 2,600 Lagrangian Ether Tracer Particles ---
+  const N_TRACERS = 2600;
+  const trPos = new Float32Array(N_TRACERS * 3);
+  const trPrev = new Float32Array(N_TRACERS * 3);
+  const trAge = new Float32Array(N_TRACERS);
+
+  function respawnTracer(i, initial) {
+    const u = Math.random();
+    const ang = Math.random() * Math.PI * 2;
+    const rad = initial ? (0.8 + Math.random() * 5.2) : (4.2 + Math.random() * 2.0);
+    const y = (Math.random() - 0.5) * (initial ? 4.4 : 3.2);
+    const x = Math.cos(ang) * rad;
+    const z = Math.sin(ang) * rad;
+    trPos[i * 3] = x; trPos[i * 3 + 1] = y; trPos[i * 3 + 2] = z;
+    trPrev[i * 3] = x; trPrev[i * 3 + 1] = y; trPrev[i * 3 + 2] = z;
+    trAge[i] = initial ? Math.random() * 4.0 : 0.0;
+  }
+  for (let i = 0; i < N_TRACERS; i++) respawnTracer(i, true);
+
+  function stepTracers(dt) {
+    for (let i = 0; i < N_TRACERS; i++) {
+      const idx = i * 3;
+      const x = trPos[idx], y = trPos[idx + 1], z = trPos[idx + 2];
+      trPrev[idx] = x; trPrev[idx + 1] = y; trPrev[idx + 2] = z;
+      const f = evalEtherField(x, y, z);
+      const stepScale = dt * 0.55;
+      const nx = x + f.vx * stepScale;
+      const ny = y + f.vy * stepScale;
+      const nz = z + f.vz * stepScale;
+      trPos[idx] = nx; trPos[idx + 1] = ny; trPos[idx + 2] = nz;
+      trAge[i] += dt;
+      const r = Math.hypot(nx, ny, nz);
+      if (r > 7.2 || r < 0.22 || trAge[i] > 5.5) {
+        respawnTracer(i, false);
+      }
+    }
+  }
+
+  // Velocity-to-color mapping (cyan laminar -> emerald -> gold fast shear -> crimson throat)
+  function flowColor(speed) {
+    const s = Math.min(1.0, speed / 3.4);
+    if (s < 0.4) {
+      const t = s / 0.4;
+      return [0.12 + 0.10 * t, 0.65 + 0.25 * t, 0.98 - 0.15 * t];
+    } else if (s < 0.75) {
+      const t = (s - 0.4) / 0.35;
+      return [0.22 + 0.76 * t, 0.90 - 0.12 * t, 0.83 - 0.62 * t];
+    } else {
+      const t = (s - 0.75) / 0.25;
+      return [0.98 + 0.02 * t, 0.78 - 0.50 * t, 0.21 + 0.15 * t];
+    }
+  }
+
+  // --- RK4 Optical Rays & Asymmetric Deflection Measurement ---
+  const RAY_COUNT = 14;
+  const RAY_STEPS = 54;
+  let rayProDefl = 0, rayRetDefl = 0;
+
+  function traceOpticalRays() {
+    const paths = [];
+    const cLight = 2.6;
+    const hStep = 0.11;
+    const eps = 0.04;
+    let sumPro = 0, cntPro = 0, sumRet = 0, cntRet = 0;
+
+    for (let rIdx = 0; rIdx < RAY_COUNT; rIdx++) {
+      const z0 = -4.2 + (rIdx / (RAY_COUNT - 1)) * 8.4;
+      let rx = -7.2, ry = 0.18, rz = z0;
+      let kx = 1.0, ky = 0.0, kz = 0.0;
+      const pts = [{ x: rx, y: ry, z: rz }];
+
+      for (let st = 0; st < RAY_STEPS; st++) {
+        const f0 = evalEtherField(rx, ry, rz);
+        const fx = evalEtherField(rx + eps, ry, rz);
+        const fy = evalEtherField(rx, ry + eps, rz);
+        const fz = evalEtherField(rx, ry, rz + eps);
+
+        const kLen = Math.hypot(kx, ky, kz) || 1;
+        const khx = kx / kLen, khy = ky / kLen, khz = kz / kLen;
+
+        // dr/dt = (c/n) k_hat + drag * v_ether
+        const drag = 0.42;
+        const vxRay = (cLight / f0.n) * khx + drag * f0.vx;
+        const vyRay = (cLight / f0.n) * khy + drag * f0.vy;
+        const vzRay = (cLight / f0.n) * khz + drag * f0.vz;
+
+        // dk/dt = (c|k|/n^2) grad(n) - drag * grad(v.k)
+        const dnx = (fx.n - f0.n) / eps;
+        const dny = (fy.n - f0.n) / eps;
+        const dnz = (fz.n - f0.n) / eps;
+
+        const vk0 = f0.vx * kx + f0.vy * ky + f0.vz * kz;
+        const dvx = ((fx.vx * kx + fx.vy * ky + fx.vz * kz) - vk0) / eps;
+        const dvy = ((fy.vx * kx + fy.vy * ky + fy.vz * kz) - vk0) / eps;
+        const dvz = ((fz.vx * kx + fz.vy * ky + fz.vz * kz) - vk0) / eps;
+
+        const nFactor = (cLight * kLen) / (f0.n * f0.n);
+        kx += (nFactor * dnx - drag * dvx) * hStep;
+        ky += (nFactor * dny - drag * dvy) * hStep;
+        kz += (nFactor * dnz - drag * dvz) * hStep;
+
+        rx += vxRay * hStep;
+        ry += vyRay * hStep;
+        rz += vzRay * hStep;
+        pts.push({ x: rx, y: ry, z: rz });
+        if (Math.hypot(rx, ry, rz) > 9.5) break;
+      }
+
+      const deflDeg = Math.atan2(kz, kx) * (180 / Math.PI);
+      if (z0 < -0.4) { sumPro += Math.abs(deflDeg); cntPro++; }
+      else if (z0 > 0.4) { sumRet += Math.abs(deflDeg); cntRet++; }
+      paths.push({ pts, z0 });
+    }
+
+    rayProDefl = cntPro ? sumPro / cntPro : 0;
+    rayRetDefl = cntRet ? sumRet / cntRet : 0;
+    return paths;
+  }
+
+  // --- Scene Renderer ---
+  function drawScene(mvp) {
+    gl.uniformMatrix4fv(locMVP, false, mvp);
+
+    // 1. LINE PASSES: Vortex Core Filament Helices, Tracer Motion Streaks, Magnetic Curl Loops, RK4 Rays
+    let v = 0;
+
+    // (A) Tracer Velocity Streaks (2,600 lines)
+    if (layers.tracers) {
+      for (let i = 0; i < N_TRACERS; i++) {
+        const idx = i * 3;
+        const x = trPos[idx], y = trPos[idx + 1], z = trPos[idx + 2];
+        const px = trPrev[idx], py = trPrev[idx + 1], pz = trPrev[idx + 2];
+        const dx = x - px, dy = y - py, dz = z - pz;
+        const dist = Math.hypot(dx, dy, dz);
+        if (dist > 0.9 || dist < 1e-4) continue;
+        const spd = dist / 0.015;
+        const col = flowColor(spd);
+        const fade = Math.min(1.0, trAge[i] * 2.5) * (1.0 - Math.max(0, trAge[i] - 4.6));
+        // Elongate tail slightly for cinematic fluid streaks
+        const tx = x - dx * 2.8, ty = y - dy * 2.8, tz = z - dz * 2.8;
+        pushVert(v++, tx, ty, tz, col[0], col[1], col[2], 0.12 * fade, 1);
+        pushVert(v++, x,  y,  z,  col[0], col[1], col[2], 0.85 * fade, 1);
+      }
+    }
+
+    // (B) Helical Vortex Core Filaments
+    if (layers.core) {
+      const strands = 4;
+      const segs = 110;
+      const twist = simTime * gammaScale * 2.2;
+      if (topology === 'torus' || topology === 'helmholtz') {
+        const rings = topology === 'torus' ? [{ y: 0, R: 2.25, dir: 1 }] : [{ y: -1.25, R: 2.0, dir: 1 }, { y: 1.25, R: 2.0, dir: -1 }];
+        for (const rg of rings) {
+          for (let s = 0; s < strands; s++) {
+            const pOff = (s / strands) * Math.PI * 2;
+            let px0 = 0, py0 = 0, pz0 = 0;
+            for (let k = 0; k <= segs; k++) {
+              const phi = (k / segs) * Math.PI * 2;
+              const pol = phi * 7.0 + twist * rg.dir + pOff;
+              const rTube = 0.36;
+              const rho = rg.R + rTube * Math.cos(pol);
+              const px = rho * Math.cos(phi);
+              const py = rg.y + rTube * Math.sin(pol);
+              const pz = rho * Math.sin(phi);
+              if (k > 0) {
+                pushVert(v++, px0, py0, pz0, 0.45, 0.95, 1.0, 0.82, 1);
+                pushVert(v++, px,  py,  pz,  0.98, 0.85, 0.35, 0.82, 1);
+              }
+              px0 = px; py0 = py; pz0 = pz;
+            }
+          }
+        }
+      } else {
+        // Trefoil Knot braided filaments
+        for (let s = 0; s < 3; s++) {
+          const pOff = (s / 3) * Math.PI * 2;
+          let px0 = 0, py0 = 0, pz0 = 0;
+          for (let k = 0; k <= 140; k++) {
+            const t = (k / 140) * Math.PI * 2;
+            const bx = (2.0 + 0.88 * Math.cos(3 * t)) * Math.cos(2 * t);
+            const by = 0.88 * Math.sin(3 * t);
+            const bz = (2.0 + 0.88 * Math.cos(3 * t)) * Math.sin(2 * t);
+            const braid = t * 8.0 + twist + pOff;
+            const radB = 0.22;
+            const px = bx + radB * Math.cos(braid) * Math.cos(2 * t);
+            const py = by + radB * Math.sin(braid);
+            const pz = bz + radB * Math.cos(braid) * Math.sin(2 * t);
+            if (k > 0) {
+              pushVert(v++, px0, py0, pz0, 0.35, 0.92, 1.0, 0.88, 1);
+              pushVert(v++, px,  py,  pz,  1.0, 0.55, 0.32, 0.88, 1);
+            }
+            px0 = px; py0 = py; pz0 = pz;
+          }
+        }
+      }
+    }
+
+    // (C) Poloidal Magnetic-Hydrodynamic Flux Loops (curl of ether velocity ω = ∇×v)
+    if (layers.flux) {
+      const nLoops = 10;
+      const segL = 28;
+      for (let li = 0; li < nLoops; li++) {
+        const az = (li / nLoops) * Math.PI * 2 + simTime * 0.22 * gammaScale;
+        const ca = Math.cos(az), sa = Math.sin(az);
+        let lx0 = 0, ly0 = 0, lz0 = 0;
+        for (let k = 0; k <= segL; k++) {
+          const th = (k / segL) * Math.PI * 2;
+          const Rmaj = 2.25;
+          const aPol = 1.65;
+          const rPol = Rmaj + aPol * Math.cos(th);
+          const lx = rPol * ca;
+          const ly = aPol * Math.sin(th) * 1.15;
+          const lz = rPol * sa;
+          if (k > 0) {
+            pushVert(v++, lx0, ly0, lz0, 0.65, 0.45, 0.98, 0.38, 1);
+            pushVert(v++, lx,  ly,  lz,  0.35, 0.82, 1.0,  0.38, 1);
+          }
+          lx0 = lx; ly0 = ly; lz0 = lz;
+        }
+      }
+    }
+
+    // (D) RK4 Hydro-Optical Light Rays
+    let rayPaths = [];
+    if (layers.rays) {
+      rayPaths = traceOpticalRays();
+      for (const rp of rayPaths) {
+        const isPro = rp.z0 < 0;
+        const cR = isPro ? [0.22, 0.94, 0.98] : [1.0, 0.68, 0.28];
+        for (let k = 0; k < rp.pts.length - 1; k++) {
+          const p0 = rp.pts[k], p1 = rp.pts[k + 1];
+          pushVert(v++, p0.x, p0.y, p0.z, cR[0], cR[1], cR[2], 0.86, 1);
+          pushVert(v++, p1.x, p1.y, p1.z, cR[0], cR[1], cR[2], 0.86, 1);
+        }
+      }
+    }
+
+    flushDraw(v, gl.LINES, 1.0, false);
+
+    // 2. POINT PASSES: Bernoulli Pressure Funnel, Tracer Heads, Ray Photons, Longitudinal S-Waves
+    v = 0;
+
+    // (A) Bernoulli Pressure Funnel P(r) = P0 - 0.5*rho*v^2 on equatorial mesh
+    if (layers.pressure) {
+      const GNX = 56, GNZ = 56;
+      const span = 12.8;
+      for (let iz = 0; iz < GNZ; iz++) {
+        const z = (iz / (GNZ - 1) - 0.5) * span;
+        for (let ix = 0; ix < GNX; ix++) {
+          const x = (ix / (GNX - 1) - 0.5) * span;
+          const f = evalEtherField(x, 0.0, z);
+          // Longitudinal S-wave ripple displacement
+          let pulseShift = 0;
+          const rDist = Math.hypot(x, z);
+          for (const pl of pulses) {
+            const dr = rDist - pl.r;
+            pulseShift += pl.alpha * Math.exp(-(dr * dr) / 0.45) * Math.cos(dr * 5.0);
+          }
+          const yFunnel = -2.4 - Math.min(1.65, 0.26 * f.vMag * f.vMag) + pulseShift * 0.45;
+          const nNorm = Math.min(1.0, (f.n - 1.0) / 1.5);
+          pushVert(
+            v++, x, yFunnel, z,
+            0.14 + 0.72 * nNorm,
+            0.36 + 0.48 * (1 - nNorm) + 0.35 * Math.abs(pulseShift),
+            0.78 + 0.22 * (1 - nNorm),
+            0.22 + 0.55 * nNorm + 0.35 * Math.abs(pulseShift),
+            2.6 + 2.4 * nNorm
+          );
+        }
+      }
+    }
+
+    // (B) Glowing Tracer Heads
+    if (layers.tracers) {
+      for (let i = 0; i < N_TRACERS; i += 2) {
+        const idx = i * 3;
+        const x = trPos[idx], y = trPos[idx + 1], z = trPos[idx + 2];
+        const spd = Math.hypot(x - trPrev[idx], y - trPrev[idx + 1], z - trPrev[idx + 2]) / 0.015;
+        const col = flowColor(spd);
+        pushVert(v++, x, y, z, col[0], col[1], col[2], 0.78, 3.2);
+      }
+    }
+
+    // (C) Animated Photon Wavepackets gliding along RK4 Light Rays
+    if (layers.rays && rayPaths.length) {
+      for (let ri = 0; ri < rayPaths.length; ri++) {
+        const pts = rayPaths[ri].pts;
+        if (pts.length < 2) continue;
+        const phase = (((simTime * 0.85 + ri * 0.17) % 1.0) + 1.0) % 1.0;
+        const tProg = phase * (pts.length - 1);
+        const idx0 = Math.min(pts.length - 2, Math.max(0, Math.floor(tProg)));
+        const frac = tProg - idx0;
+        const p0 = pts[idx0], p1 = pts[idx0 + 1];
+        const px = p0.x + (p1.x - p0.x) * frac;
+        const py = p0.y + (p1.y - p0.y) * frac;
+        const pz = p0.z + (p1.z - p0.z) * frac;
+        pushVert(v++, px, py, pz, 1.0, 0.98, 0.88, 0.98, 8.5);
+      }
+    }
+
+    // (D) Concentric Longitudinal S-Wave Pulse Shells
+    for (const pl of pulses) {
+      const nPts = 96;
+      const golden = Math.PI * (3 - Math.sqrt(5));
+      for (let i = 0; i < nPts; i++) {
+        const y = 1 - (i / (nPts - 1)) * 2;
+        const r = Math.sqrt(Math.max(0, 1 - y * y));
+        const th = golden * i + simTime;
+        pushVert(v++, Math.cos(th)*r*pl.r, y*pl.r, Math.sin(th)*r*pl.r, 0.35, 1.0, 0.82, pl.alpha * 0.85, 4.8);
+      }
+    }
+
+    flushDraw(v, gl.POINTS, 34.0, true);
+  }
+
+  function updateTelemetryAndHud(mvp) {
+    hud.clearRect(0, 0, W, H);
+    const centerField = evalEtherField(0.0, 0.0, 0.0);
+    const coreField = evalEtherField(2.1, 0.0, 0.0);
+    telGamma.textContent = `${(gammaScale * 2.4).toFixed(2)} / ${coreField.vMag.toFixed(2)}`;
+    telNmax.textContent = `${Math.max(centerField.n, coreField.n).toFixed(3)}`;
+    telRayPro.textContent = layers.rays ? `${rayProDefl.toFixed(1)}°` : 'Tắt';
+    telRayRet.textContent = layers.rays ? `${rayRetDefl.toFixed(1)}°` : 'Tắt';
+
+    // Subtle 3D labels
+    hud.font = '600 11.5px "Segoe UI", system-ui, sans-serif';
+    if (layers.rays) {
+      const pPro = projectToScreen(1.5, 0.6, -2.9, mvp);
+      const pRet = projectToScreen(1.5, 0.6,  2.9, mvp);
+      if (pPro) {
+        hud.fillStyle = 'rgba(5,10,24,0.75)';
+        hud.fillRect(pPro.x - 65, pPro.y - 16, 132, 18);
+        hud.fillStyle = '#38bdf8';
+        hud.fillText('Tia thuận chiều xoáy', pPro.x - 58, pPro.y - 3);
+      }
+      if (pRet) {
+        hud.fillStyle = 'rgba(5,10,24,0.75)';
+        hud.fillRect(pRet.x - 65, pRet.y - 16, 134, 18);
+        hud.fillStyle = '#fbbf24';
+        hud.fillText('Tia nghịch chiều xoáy', pRet.x - 58, pRet.y - 3);
+      }
+    }
+
+    // Mini Radial Profile Chart in bottom-right above stats
+    const bx = W - 220, by = H - 122, bw = 210, bh = 80;
+    hud.fillStyle = 'rgba(5, 10, 24, 0.84)';
+    hud.strokeStyle = 'rgba(56, 189, 248, 0.28)';
+    hud.lineWidth = 1;
+    hud.beginPath();
+    hud.roundRect(bx, by, bw, bh, 8);
+    hud.fill();
+    hud.stroke();
+
+    hud.fillStyle = '#cbd5e1';
+    hud.font = '700 10px "Segoe UI", system-ui, sans-serif';
+    hud.fillText('Mặt cắt n(r) & Vận tốc |v(r)|', bx + 10, by + 15);
+
+    // Plot n(r) - 1 (amber) and |v(r)| (cyan) across r in [0..6]
+    const samples = 48;
+    hud.beginPath();
+    hud.strokeStyle = '#38bdf8';
+    hud.lineWidth = 1.6;
+    for (let i = 0; i < samples; i++) {
+      const r = (i / (samples - 1)) * 6.0;
+      const f = evalEtherField(r, 0.0, 0.0);
+      const px = bx + 10 + (i / (samples - 1)) * (bw - 20);
+      const py = by + bh - 10 - Math.min(1.0, f.vMag / 4.2) * (bh - 30);
+      if (i === 0) hud.moveTo(px, py); else hud.lineTo(px, py);
+    }
+    hud.stroke();
+
+    hud.beginPath();
+    hud.strokeStyle = '#fbbf24';
+    hud.lineWidth = 1.6;
+    for (let i = 0; i < samples; i++) {
+      const r = (i / (samples - 1)) * 6.0;
+      const f = evalEtherField(r, 0.0, 0.0);
+      const px = bx + 10 + (i / (samples - 1)) * (bw - 20);
+      const py = by + bh - 10 - Math.min(1.0, (f.n - 1.0) / 1.8) * (bh - 30);
+      if (i === 0) hud.moveTo(px, py); else hud.lineTo(px, py);
+    }
+    hud.stroke();
+  }
+
+  // --- Events ---
+  glCanvas.addEventListener('pointerdown', (e) => {
+    dragActive = true; dragMoved = false; lastMouseX = e.clientX; lastMouseY = e.clientY;
+    glCanvas.setPointerCapture(e.pointerId);
+  });
+  glCanvas.addEventListener('pointermove', (e) => {
+    if (!dragActive) return;
+    const dx = e.clientX - lastMouseX, dy = e.clientY - lastMouseY;
+    if (Math.hypot(dx, dy) > 3) dragMoved = true;
+    camYaw -= dx * 0.0065;
+    camPitch = Math.max(-0.45, Math.min(1.38, camPitch + dy * 0.0065));
+    lastMouseX = e.clientX; lastMouseY = e.clientY;
+  });
+  glCanvas.addEventListener('pointerup', () => {
+    if (dragActive && !dragMoved) {
+      pulses.push({ r: 0.4, alpha: 1.0 });
+    }
+    dragActive = false;
+  });
+  glCanvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    camDist = Math.max(6.5, Math.min(26.0, camDist + e.deltaY * 0.01));
+  }, { passive: false });
+
+  topoBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      topology = btn.dataset.topo;
+      topoBtns.forEach(b => b.classList.toggle('active', b === btn));
+    });
+  });
+  layerBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      const key = btn.dataset.layer;
+      layers[key] = !layers[key];
+      btn.classList.toggle('active', layers[key]);
+    });
+  });
+  pulseBtn.addEventListener('click', () => pulses.push({ r: 0.4, alpha: 1.0 }));
+  playBtn.addEventListener('click', () => {
+    paused = !paused;
+    playBtn.textContent = paused ? 'Tiếp Tục' : 'Tạm Dừng';
+    playBtn.classList.toggle('active', paused);
+  });
+  gammaSlider.addEventListener('input', () => {
+    gammaScale = parseFloat(gammaSlider.value); gammaVal.textContent = gammaScale.toFixed(1);
+  });
+  sinkSlider.addEventListener('input', () => {
+    sinkScale = parseFloat(sinkSlider.value); sinkVal.textContent = sinkScale.toFixed(1);
+  });
+  lensSlider.addEventListener('input', () => {
+    lensScale = parseFloat(lensSlider.value); lensVal.textContent = lensScale.toFixed(1);
+  });
+
+  // --- Main Render Loop ---
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.disable(gl.DEPTH_TEST);
+
+  // Warm up tracer positions for clean initial fluid lines
+  for (let w = 0; w < 18; w++) stepTracers(0.02);
+
+  const topoLabels = {
+    torus: 'Vòng Xuyến Kelvin',
+    trefoil: 'Nút Xoáy Trefoil (2,3)',
+    helmholtz: 'Cặp Xoáy Helmholtz'
+  };
+
+  let lastTs = performance.now();
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.max(0.0, Math.min(0.035, (now - lastTs) / 1000));
+    lastTs = now;
+
+    if (!paused) {
+      simTime += dt;
+      stepTracers(dt);
+      for (let i = pulses.length - 1; i >= 0; i--) {
+        pulses[i].r += dt * 4.5;
+        pulses[i].alpha *= Math.exp(-dt * 0.55);
+        if (pulses[i].r > 8.5 || pulses[i].alpha < 0.03) pulses.splice(i, 1);
+      }
+    }
+
+    gl.clearColor(0.008, 0.020, 0.055, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    const mvp = getCameraMatrix();
+    drawScene(mvp);
+    updateTelemetryAndHud(mvp);
+
+    frameCount++;
+    if (now - lastFpsTs >= 500) {
+      currentFps = Math.round((frameCount * 1000) / (now - lastFpsTs));
+      frameCount = 0;
+      lastFpsTs = now;
+      statsBadge.textContent = `WebGL | ${topoLabels[topology]} | ${currentFps} FPS`;
+    }
+  }
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

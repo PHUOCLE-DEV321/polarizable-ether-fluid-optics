@@ -1,0 +1,796 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>The Cosmic Pendulum — Con Lắc Vũ Trụ &amp; Cân Bằng Nhịp Điệu (WebGL 3D)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #030611; color: #e2e8f0;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    user-select: none;
+  }
+  #glCanvas, #hudCanvas {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    display: block;
+  }
+  #hudCanvas { pointer-events: none; }
+  .topbar {
+    position: absolute; top: 12px; left: 12px; right: 12px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 10px; padding: 10px 14px;
+    background: rgba(6, 10, 24, 0.84);
+    border: 1px solid rgba(148, 163, 184, 0.25);
+    border-radius: 10px;
+    backdrop-filter: blur(8px);
+    z-index: 10;
+  }
+  .title-block h1 {
+    font-size: 14px; font-weight: 700;
+    background: linear-gradient(90deg, #60a5fa, #f8fafc, #fb7185);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+    letter-spacing: 0.2px;
+  }
+  .title-block p {
+    font-size: 11px; color: #94a3b8; margin-top: 2px;
+  }
+  .controls {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
+  }
+  button {
+    background: rgba(15, 23, 42, 0.92); color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 7px; padding: 5px 10px; font-size: 11.5px; font-weight: 600;
+    cursor: pointer; transition: all 0.14s ease;
+  }
+  button:hover { border-color: #93c5fd; color: #ffffff; }
+  button.active {
+    background: rgba(59, 130, 246, 0.24);
+    border-color: #60a5fa; color: #ffffff;
+    box-shadow: 0 0 12px rgba(96, 165, 250, 0.25);
+  }
+  .slider-group {
+    display: flex; align-items: center; gap: 6px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-radius: 7px; padding: 4px 8px;
+    font-size: 11px; color: #cbd5e1;
+  }
+  .slider-group input[type="range"] {
+    width: 70px; accent-color: #60a5fa; cursor: pointer;
+  }
+  .bottom-left {
+    position: absolute; left: 12px; bottom: 12px; max-width: 465px;
+    background: rgba(6, 10, 24, 0.84);
+    border: 1px solid rgba(148, 163, 184, 0.24);
+    border-radius: 10px; padding: 10px 13px;
+    font-size: 11.5px; line-height: 1.48; color: #cbd5e1;
+    backdrop-filter: blur(8px); z-index: 10; pointer-events: none;
+  }
+  .bottom-left b.blue { color: #38bdf8; }
+  .bottom-left b.red { color: #fb7185; }
+  .bottom-left b.gold { color: #fde68a; }
+  .bottom-right {
+    position: absolute; right: 12px; bottom: 12px;
+    background: rgba(6, 10, 24, 0.86);
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 8px; padding: 7px 12px;
+    font-family: Consolas, monospace; font-size: 11.5px; color: #93c5fd;
+    z-index: 10; pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="glCanvas"></canvas>
+<canvas id="hudCanvas"></canvas>
+
+<div class="topbar">
+  <div class="title-block">
+    <h1>The Cosmic Pendulum — Con Lắc Vũ Trụ &amp; Cân Bằng Nhịp Điệu</h1>
+    <p>Kéo chuột để xoay 3D · Cuộn để zoom · Click không gian để phát xung giao thoa Đỏ–Xanh</p>
+  </div>
+  <div class="controls">
+    <button class="mode-btn active" data-mode="mirror_balance">Cân Bằng Đối Xứng</button>
+    <button class="mode-btn" data-mode="mirror_cross">Xuyên Gương Nhịp Điệu</button>
+    <button id="pulseBtn">Xung Giao Thoa</button>
+    <button id="playBtn">Tạm Dừng</button>
+    <div class="slider-group">
+      <span>Nhịp ω</span>
+      <input id="tempoSlider" type="range" min="0.4" max="2.4" step="0.1" value="1.0" />
+      <span id="tempoVal">1.0x</span>
+    </div>
+    <div class="slider-group">
+      <span>Biên độ nén</span>
+      <input id="compSlider" type="range" min="0.2" max="0.65" step="0.05" value="0.48" />
+      <span id="compVal">48%</span>
+    </div>
+    <div class="slider-group">
+      <span>Sóng màu</span>
+      <input id="waveSlider" type="range" min="0.5" max="2.0" step="0.1" value="1.1" />
+      <span id="waveVal">1.1x</span>
+    </div>
+  </div>
+</div>
+
+<div class="bottom-left">
+  <b class="gold">Điểm Cân Bằng Tĩnh (Mặt Gương Russell):</b> Mặt phẳng tĩnh ở giữa luôn giữ tổng thế năng bằng 0. Khi một quả cầu vung lên cao sẽ <b class="blue">tích điện · nén đặc (Xanh Lam)</b>, quả cầu đối diện tự động hạ xuống thấp để <b class="red">phóng xạ · giãn nở (Đỏ)</b>, luân phiên đổi vai qua các vòng sóng giao thoa.
+</div>
+
+<div class="bottom-right" id="statsBadge">WebGL | Con Lắc Vũ Trụ | 60 FPS</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const glCanvas = document.getElementById('glCanvas');
+  const hudCanvas = document.getElementById('hudCanvas');
+  const hud = hudCanvas.getContext('2d');
+  const gl = glCanvas.getContext('webgl', { antialias: true, alpha: false });
+  if (!gl) {
+    alert('WebGL không được hỗ trợ trên trình duyệt này.');
+    return;
+  }
+
+  // DOM controls
+  const modeBtns = Array.from(document.querySelectorAll('.mode-btn'));
+  const pulseBtn = document.getElementById('pulseBtn');
+  const playBtn = document.getElementById('playBtn');
+  const tempoSlider = document.getElementById('tempoSlider');
+  const compSlider = document.getElementById('compSlider');
+  const waveSlider = document.getElementById('waveSlider');
+  const tempoVal = document.getElementById('tempoVal');
+  const compVal = document.getElementById('compVal');
+  const waveVal = document.getElementById('waveVal');
+  const statsBadge = document.getElementById('statsBadge');
+
+  // State
+  let mode = 'mirror_balance'; // mirror_balance | mirror_cross
+  let paused = false;
+  let simTime = 0;
+  let tempoScale = 1.0;
+  let compRatio = 0.48;
+  let waveFreqScale = 1.1;
+  let extraPulseAmp = 0.0;
+
+  // History for waveform graph
+  const HIST_LEN = 120;
+  const histLeft = new Float32Array(HIST_LEN);
+  const histRight = new Float32Array(HIST_LEN);
+  let histCursor = 0;
+
+  // Orbit camera
+  let camYaw = 0.34;
+  let camPitch = 0.28;
+  let camDist = 14.4;
+  let dragActive = false;
+  let dragMoved = false;
+  let lastMouseX = 0;
+  let lastMouseY = 0;
+
+  // FPS
+  let frameCount = 0;
+  let lastFpsTs = performance.now();
+  let currentFps = 60;
+
+  // Resize
+  let W = window.innerWidth;
+  let H = window.innerHeight;
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth;
+    H = window.innerHeight;
+    glCanvas.width = Math.floor(W * dpr);
+    glCanvas.height = Math.floor(H * dpr);
+    hudCanvas.width = Math.floor(W * dpr);
+    hudCanvas.height = Math.floor(H * dpr);
+    hud.setTransform(dpr, 0, 0, dpr, 0, 0);
+    gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // --- WebGL Shaders ---
+  const vsSource = `
+    attribute vec3 aPos;
+    attribute vec4 aColor;
+    attribute float aSize;
+    uniform mat4 uMVP;
+    uniform float uPointScale;
+    varying vec4 vColor;
+    void main() {
+      vec4 clip = uMVP * vec4(aPos, 1.0);
+      gl_Position = clip;
+      float w = max(clip.w, 0.5);
+      gl_PointSize = clamp(aSize * uPointScale / w, 1.5, 22.0);
+      vColor = aColor;
+    }
+  `;
+  const fsSource = `
+    precision mediump float;
+    uniform float uIsPoint;
+    varying vec4 vColor;
+    void main() {
+      if (uIsPoint > 0.5) {
+        vec2 c = gl_PointCoord - vec2(0.5);
+        float r2 = dot(c, c);
+        if (r2 > 0.25) discard;
+        float glow = exp(-r2 * 10.5);
+        gl_FragColor = vec4(vColor.rgb, vColor.a * glow);
+      } else {
+        gl_FragColor = vColor;
+      }
+    }
+  `;
+
+  function compileShader(type, src) {
+    const sh = gl.createShader(type);
+    gl.shaderSource(sh, src);
+    gl.compileShader(sh);
+    if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+      console.error(gl.getShaderInfoLog(sh));
+    }
+    return sh;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vsSource));
+  gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fsSource));
+  gl.linkProgram(prog);
+  gl.useProgram(prog);
+
+  const locPos = gl.getAttribLocation(prog, 'aPos');
+  const locColor = gl.getAttribLocation(prog, 'aColor');
+  const locSize = gl.getAttribLocation(prog, 'aSize');
+  const locMVP = gl.getUniformLocation(prog, 'uMVP');
+  const locPointScale = gl.getUniformLocation(prog, 'uPointScale');
+  const locIsPoint = gl.getUniformLocation(prog, 'uIsPoint');
+  gl.enableVertexAttribArray(locPos);
+  gl.enableVertexAttribArray(locColor);
+  gl.enableVertexAttribArray(locSize);
+
+  const posBuf = gl.createBuffer();
+  const colBuf = gl.createBuffer();
+  const sizeBuf = gl.createBuffer();
+
+  // --- Minimal 4x4 Matrix Math ---
+  function matPerspective(fovRad, aspect, near, far) {
+    const f = 1.0 / Math.tan(fovRad * 0.5);
+    const nf = 1.0 / (near - far);
+    return new Float32Array([
+      f / aspect, 0, 0, 0,
+      0, f, 0, 0,
+      0, 0, (far + near) * nf, -1,
+      0, 0, (2 * far * near) * nf, 0
+    ]);
+  }
+  function matLookAt(eye, center, up) {
+    let zx = eye[0] - center[0], zy = eye[1] - center[1], zz = eye[2] - center[2];
+    let len = Math.hypot(zx, zy, zz) || 1;
+    zx /= len; zy /= len; zz /= len;
+    let xx = up[1] * zz - up[2] * zy;
+    let xy = up[2] * zx - up[0] * zz;
+    let xz = up[0] * zy - up[1] * zx;
+    len = Math.hypot(xx, xy, xz) || 1;
+    xx /= len; xy /= len; xz /= len;
+    const yx = zy * xz - zz * xy;
+    const yy = zz * xx - zx * xz;
+    const yz = zx * xy - zy * xx;
+    return new Float32Array([
+      xx, yx, zx, 0,
+      xy, yy, zy, 0,
+      xz, yz, zz, 0,
+      -(xx * eye[0] + xy * eye[1] + xz * eye[2]),
+      -(yx * eye[0] + yy * eye[1] + yz * eye[2]),
+      -(zx * eye[0] + zy * eye[1] + zz * eye[2]),
+      1
+    ]);
+  }
+  function matMul(a, b) {
+    const out = new Float32Array(16);
+    for (let c = 0; c < 4; c++) {
+      for (let r = 0; r < 4; r++) {
+        out[c * 4 + r] =
+          a[0 * 4 + r] * b[c * 4 + 0] +
+          a[1 * 4 + r] * b[c * 4 + 1] +
+          a[2 * 4 + r] * b[c * 4 + 2] +
+          a[3 * 4 + r] * b[c * 4 + 3];
+      }
+    }
+    return out;
+  }
+
+  function getCameraMatrix() {
+    const ex = camDist * Math.cos(camPitch) * Math.sin(camYaw);
+    const ey = camDist * Math.sin(camPitch) + 0.4;
+    const ez = camDist * Math.cos(camPitch) * Math.cos(camYaw);
+    const proj = matPerspective(42 * Math.PI / 180, W / Math.max(H, 1), 0.2, 100.0);
+    const view = matLookAt([ex, ey, ez], [0, 0, 0], [0, 1, 0]);
+    return matMul(proj, view);
+  }
+
+  function projectToScreen(x, y, z, mvp) {
+    const cx = mvp[0]*x + mvp[4]*y + mvp[8]*z + mvp[12];
+    const cy = mvp[1]*x + mvp[5]*y + mvp[9]*z + mvp[13];
+    const cw = mvp[3]*x + mvp[7]*y + mvp[11]*z + mvp[15];
+    if (cw <= 0.1) return null;
+    return {
+      x: (cx / cw * 0.5 + 0.5) * W,
+      y: (0.5 - cy / cw * 0.5) * H
+    };
+  }
+
+  // Precomputed Fibonacci Sphere template points (380 points per sphere)
+  const SPHERE_N = 380;
+  const sphereDirs = new Float32Array(SPHERE_N * 3);
+  {
+    const golden = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < SPHERE_N; i++) {
+      const y = 1 - (i / (SPHERE_N - 1)) * 2;
+      const r = Math.sqrt(Math.max(0, 1 - y * y));
+      const theta = golden * i;
+      sphereDirs[i * 3]     = Math.cos(theta) * r;
+      sphereDirs[i * 3 + 1] = y;
+      sphereDirs[i * 3 + 2] = Math.sin(theta) * r;
+    }
+  }
+
+  // Dynamic WebGL buffers
+  const MAX_VERTS = 18000;
+  const posArr = new Float32Array(MAX_VERTS * 3);
+  const colArr = new Float32Array(MAX_VERTS * 4);
+  const sizeArr = new Float32Array(MAX_VERTS);
+
+  function pushVert(idx, x, y, z, r, g, b, a, sz) {
+    posArr[idx * 3] = x;
+    posArr[idx * 3 + 1] = y;
+    posArr[idx * 3 + 2] = z;
+    colArr[idx * 4] = r;
+    colArr[idx * 4 + 1] = g;
+    colArr[idx * 4 + 2] = b;
+    colArr[idx * 4 + 3] = a;
+    sizeArr[idx] = sz;
+  }
+
+  function flushDraw(count, drawMode, pointScale, isPoint) {
+    if (count <= 0) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, posArr.subarray(0, count * 3), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, colBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, colArr.subarray(0, count * 4), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locColor, 4, gl.FLOAT, false, 0, 0);
+
+    gl.bindBuffer(gl.ARRAY_BUFFER, sizeBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, sizeArr.subarray(0, count), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locSize, 1, gl.FLOAT, false, 0, 0);
+
+    gl.uniform1f(locPointScale, pointScale);
+    gl.uniform1f(locIsPoint, isPoint ? 1.0 : 0.0);
+    gl.drawArrays(drawMode, 0, count);
+  }
+
+  // Color helper: pol in [-1, +1] -> +1 = Centripetal Electric Blue, -1 = Centrifugal Crimson Red
+  function polarityColor(pol, intensity = 1.0) {
+    const t = Math.max(-1, Math.min(1, pol));
+    if (t >= 0) {
+      // Blue-Cyan compression (dense charging)
+      const s = t;
+      return [
+        (0.45 * (1 - s) + 0.14 * s) * intensity,
+        (0.58 * (1 - s) + 0.80 * s) * intensity,
+        (0.75 * (1 - s) + 1.00 * s) * intensity
+      ];
+    } else {
+      // Red-Gold radiation (centrifugal expansion)
+      const s = -t;
+      return [
+        (0.45 * (1 - s) + 1.00 * s) * intensity,
+        (0.58 * (1 - s) + 0.24 * s) * intensity,
+        (0.75 * (1 - s) + 0.34 * s) * intensity
+      ];
+    }
+  }
+
+  // Compute state of Sphere A & Sphere B
+  function getPendulumState(t) {
+    const omega = 1.55 * tempoScale;
+    const phase = omega * t;
+    const pA = Math.cos(phase); // +1 = Charging/Compressed High, -1 = Radiating/Expanded Low
+    const pB = -pA;
+
+    let xA, yA, zA, xB, yB, zB;
+    if (mode === 'mirror_balance') {
+      // Two spheres swing along symmetric opposing pendulum arcs left & right of central mirror x=0
+      const swing = Math.sin(phase);
+      xA = -3.65 + 0.85 * swing;
+      yA = 2.15 * pA;
+      zA = 0.75 * swing;
+
+      xB = 3.65 - 0.85 * swing;
+      yB = 2.15 * pB;
+      zB = -0.75 * swing;
+    } else {
+      // Crossover through the mirror plane (0,0,0) in 3D figure-8 pendulum exchange
+      xA = -4.1 * Math.sin(phase);
+      yA = 2.25 * pA;
+      zA = 1.25 * Math.sin(2 * phase);
+
+      xB = -xA;
+      yB = -yA;
+      zB = -zA;
+    }
+
+    const baseR = 0.88;
+    // Charged/high => compresses denser (smaller radius); Radiating/low => expands outward (larger radius)
+    const rA = baseR * (1.0 - compRatio * pA);
+    const rB = baseR * (1.0 - compRatio * pB);
+
+    return {
+      phase,
+      A: { x: xA, y: yA, z: zA, r: rA, pol: pA },
+      B: { x: xB, y: yB, z: zB, r: rB, pol: pB }
+    };
+  }
+
+  function drawScene(mvp, st) {
+    gl.uniformMatrix4fv(locMVP, false, mvp);
+
+    // 1. Central Still Mirror Plane (QUADS as TRIANGLES at x = 0)
+    let v = 0;
+    const mh = 3.25, mz = 3.45;
+    // Translucent mirror glass at x=0
+    const glassCol = [0.65, 0.82, 1.0, 0.085];
+    pushVert(v++, 0, -mh, -mz, ...glassCol, 1);
+    pushVert(v++, 0,  mh, -mz, ...glassCol, 1);
+    pushVert(v++, 0,  mh,  mz, ...glassCol, 1);
+    pushVert(v++, 0, -mh, -mz, ...glassCol, 1);
+    pushVert(v++, 0,  mh,  mz, ...glassCol, 1);
+    pushVert(v++, 0, -mh,  mz, ...glassCol, 1);
+    flushDraw(v, gl.TRIANGLES, 1.0, false);
+
+    // Mirror frame lines, stillness grid & fulcrum beam connecting A <-> Fulcrum <-> B
+    v = 0;
+    const fC = [0.85, 0.90, 1.0, 0.48];
+    const ptsFrame = [
+      [0, -mh, -mz, 0, mh, -mz],
+      [0,  mh, -mz, 0, mh,  mz],
+      [0,  mh,  mz, 0,-mh,  mz],
+      [0, -mh,  mz, 0,-mh, -mz]
+    ];
+    for (const seg of ptsFrame) {
+      pushVert(v++, seg[0], seg[1], seg[2], ...fC, 1);
+      pushVert(v++, seg[3], seg[4], seg[5], ...fC, 1);
+    }
+    // Grid lines inside the mirror plane
+    for (let k = -2; k <= 2; k++) {
+      const yG = k * 1.1;
+      const alpha = k === 0 ? 0.55 : 0.16;
+      pushVert(v++, 0, yG, -mz, 0.95, 0.92, 0.72, alpha, 1);
+      pushVert(v++, 0, yG,  mz, 0.95, 0.92, 0.72, alpha, 1);
+    }
+    for (let k = -2; k <= 2; k++) {
+      const zG = k * 1.15;
+      const alpha = k === 0 ? 0.55 : 0.16;
+      pushVert(v++, 0, -mh, zG, 0.95, 0.92, 0.72, alpha, 1);
+      pushVert(v++, 0,  mh, zG, 0.95, 0.92, 0.72, alpha, 1);
+    }
+
+    // Cosmic pendulum balance lever connecting Sphere A -> (0,0,0) -> Sphere B
+    const cA = polarityColor(st.A.pol, 1.0);
+    const cB = polarityColor(st.B.pol, 1.0);
+    pushVert(v++, st.A.x, st.A.y, st.A.z, cA[0], cA[1], cA[2], 0.85, 1);
+    pushVert(v++, 0, 0, 0, 1.0, 0.95, 0.75, 0.95, 1);
+    pushVert(v++, 0, 0, 0, 1.0, 0.95, 0.75, 0.95, 1);
+    pushVert(v++, st.B.x, st.B.y, st.B.z, cB[0], cB[1], cB[2], 0.85, 1);
+
+    // 3D Gyroscopic rings around each sphere (rotating and switching color Red <-> Blue)
+    for (const sp of [st.A, st.B]) {
+      const col = polarityColor(sp.pol, 1.05);
+      const rRing = sp.r * 1.38;
+      const segs = 40;
+      const tilt1 = simTime * (sp.pol >= 0 ? 1.8 : -1.2);
+      for (let i = 0; i < segs; i++) {
+        const a0 = (i / segs) * Math.PI * 2;
+        const a1 = ((i + 1) / segs) * Math.PI * 2;
+        // Ring 1 (tilted equatorial)
+        const x0 = Math.cos(a0) * rRing, z0 = Math.sin(a0) * rRing;
+        const x1 = Math.cos(a1) * rRing, z1 = Math.sin(a1) * rRing;
+        const y0r = z0 * Math.sin(tilt1) * 0.45;
+        const y1r = z1 * Math.sin(tilt1) * 0.45;
+        pushVert(v++, sp.x + x0, sp.y + y0r, sp.z + z0 * Math.cos(tilt1 * 0.3), col[0], col[1], col[2], 0.65, 1);
+        pushVert(v++, sp.x + x1, sp.y + y1r, sp.z + z1 * Math.cos(tilt1 * 0.3), col[0], col[1], col[2], 0.65, 1);
+      }
+    }
+    flushDraw(v, gl.LINES, 1.0, false);
+
+    // 2. Interference Wave Rings Field on horizontal cosmic plane (y = -2.9) + Expanding Concentric Red/Blue Rings!
+    v = 0;
+    const NX = 88, NZ = 56;
+    const planeW = 13.6, planeD = 8.4;
+    const kWave = 2.45 * waveFreqScale;
+    const omegaWave = 4.6 * waveFreqScale;
+
+    for (let iz = 0; iz < NZ; iz++) {
+      const z = (iz / (NZ - 1) - 0.5) * planeD;
+      for (let ix = 0; ix < NX; ix++) {
+        const x = (ix / (NX - 1) - 0.5) * planeW;
+        // Distance to projected wave centers (left/right oscillating wave foci)
+        const dA = Math.hypot(x - st.A.x, z - st.A.z) + 0.55;
+        const dB = Math.hypot(x - st.B.x, z - st.B.z) + 0.55;
+
+        // Interference waves changing polarity between Blue (+) and Red (-)
+        const wA = (1.35 / dA) * Math.sin(kWave * dA - omegaWave * simTime) * (0.65 + 0.55 * st.A.pol);
+        const wB = (1.35 / dB) * Math.sin(kWave * dB - omegaWave * simTime) * (0.65 + 0.55 * st.B.pol);
+        // Combined color-oscillating interference wave across mirror plane
+        const ringPulse = Math.sin(kWave * 0.9 * Math.hypot(x, z) - omegaWave * 1.15 * simTime) * (0.28 + extraPulseAmp);
+        const waveVal = (wA - wB) * 1.25 + ringPulse;
+
+        const clamped = Math.max(-1.3, Math.min(1.3, waveVal));
+        const absW = Math.abs(clamped);
+
+        // Color continuously oscillates Red <-> Blue across interference fringes!
+        const colorPhase = Math.sin(kWave * (dA - dB) * 0.8 + simTime * 2.1 * waveFreqScale) * 0.45 + clamped * 0.75;
+        const wc = polarityColor(colorPhase, 1.0);
+
+        const yPlane = -2.95 + clamped * 0.42;
+        const mirrorGlow = Math.exp(-(x * x) / 0.14) * 0.25;
+        pushVert(
+          v++, x, yPlane, z,
+          Math.min(1, wc[0] + mirrorGlow),
+          Math.min(1, wc[1] + mirrorGlow),
+          Math.min(1, wc[2] + mirrorGlow),
+          0.22 + 0.72 * Math.min(absW * 1.1 + mirrorGlow, 1.0),
+          3.1 + 4.2 * absW + 1.5 * mirrorGlow
+        );
+      }
+    }
+
+    // 3. Expanding concentric wave rings directly around both spheres (switching Red <-> Blue)
+    for (let ringIdx = 0; ringIdx < 4; ringIdx++) {
+      const prog = ((simTime * 0.65 * waveFreqScale + ringIdx * 0.25) % 1.0);
+      const rExpand = 0.8 + prog * 3.1;
+      const ringAlpha = (1.0 - prog) * 0.72;
+      // Ring switches color as it expands across phase cycles
+      const ringPol = Math.sin(simTime * 2.4 * waveFreqScale - ringIdx * 1.4);
+      const rc1 = polarityColor(ringPol, 1.1);
+      const rc2 = polarityColor(-ringPol, 1.1);
+      const ptsPerRing = 36;
+      for (let k = 0; k < ptsPerRing; k++) {
+        const ang = (k / ptsPerRing) * Math.PI * 2;
+        const dx = Math.cos(ang) * rExpand;
+        const dz = Math.sin(ang) * rExpand;
+        pushVert(v++, st.A.x + dx, st.A.y * (1 - prog * 0.35), st.A.z + dz, rc1[0], rc1[1], rc1[2], ringAlpha, 4.4);
+        pushVert(v++, st.B.x + dx, st.B.y * (1 - prog * 0.35), st.B.z + dz, rc2[0], rc2[1], rc2[2], ringAlpha, 4.4);
+      }
+    }
+
+    // 4. The Two Luminous Light Spheres (compressed electric blue <-> expanded crimson red)
+    const spin = simTime * 1.3;
+    const cs = Math.cos(spin), sn = Math.sin(spin);
+    for (const sp of [st.A, st.B]) {
+      const col = polarityColor(sp.pol, 1.25);
+      // Density factor: higher alpha/tighter core when compressed (sp.pol > 0)
+      const denseFactor = 0.5 + 0.5 * sp.pol;
+      const ptSz = 6.2 + (1.0 - denseFactor) * 4.2;
+
+      for (let i = 0; i < SPHERE_N; i++) {
+        const dx0 = sphereDirs[i * 3];
+        const dy  = sphereDirs[i * 3 + 1];
+        const dz0 = sphereDirs[i * 3 + 2];
+        const dx = dx0 * cs - dz0 * sn;
+        const dz = dx0 * sn + dz0 * cs;
+
+        // Concentric internal shell breathing
+        const shellR = sp.r * (0.86 + 0.14 * Math.sin(i * 0.7 + simTime * 4.0));
+        pushVert(
+          v++,
+          sp.x + dx * shellR,
+          sp.y + dy * shellR,
+          sp.z + dz * shellR,
+          col[0], col[1], col[2],
+          0.62 + 0.34 * denseFactor,
+          ptSz
+        );
+      }
+      // Bright incandescent fulcrum core inside each sphere
+      pushVert(v++, sp.x, sp.y, sp.z, 1.0, 0.98, 0.95, 0.96, 17.5);
+    }
+
+    // 5. Still Equilibrium Point Beacon at (0,0,0) on the mirror plane
+    pushVert(v++, 0, 0, 0, 1.0, 0.95, 0.72, 0.98, 16.0);
+    pushVert(v++, 0, 0, 0, 0.9, 0.95, 1.0, 0.65, 21.0);
+
+    flushDraw(v, gl.POINTS, 34.0, true);
+  }
+
+  function drawHud(mvp, st) {
+    hud.clearRect(0, 0, W, H);
+    hud.font = '600 12px "Segoe UI", system-ui, sans-serif';
+
+    // Mirror label
+    const pMid = projectToScreen(0, 3.35, 0, mvp);
+    if (pMid) {
+      hud.fillStyle = 'rgba(6, 10, 24, 0.76)';
+      hud.fillRect(pMid.x - 115, pMid.y - 19, 230, 22);
+      hud.fillStyle = '#fde68a';
+      hud.fillText('Mặt Phẳng Gương Tĩnh (Điểm Cân Bằng)', pMid.x - 108, pMid.y - 4);
+    }
+
+    // Dynamic labels for Sphere A & Sphere B
+    const labelList = [
+      { sp: st.A, name: 'Cầu A' },
+      { sp: st.B, name: 'Cầu B' }
+    ];
+    for (const item of labelList) {
+      const p = projectToScreen(item.sp.x, item.sp.y + item.sp.r + 0.45, item.sp.z, mvp);
+      if (!p) continue;
+      const isCharging = item.sp.pol >= 0;
+      const text = isCharging
+        ? `${item.name}: Tích Điện · Nén Đặc`
+        : `${item.name}: Phóng Xạ · Giãn Nở`;
+      const tw = hud.measureText(text).width + 16;
+      hud.fillStyle = 'rgba(6, 10, 24, 0.80)';
+      hud.strokeStyle = isCharging ? 'rgba(56, 189, 248, 0.65)' : 'rgba(251, 113, 133, 0.65)';
+      hud.lineWidth = 1;
+      hud.beginPath();
+      hud.roundRect(p.x - tw * 0.5, p.y - 20, tw, 22, 6);
+      hud.fill();
+      hud.stroke();
+      hud.fillStyle = isCharging ? '#38bdf8' : '#fb7185';
+      hud.fillText(text, p.x - tw * 0.5 + 8, p.y - 5);
+    }
+
+    // Rhythmic Waveform Oscilloscope in bottom-right above stats badge
+    const boxW = 210, boxH = 92;
+    const bx = W - boxW - 12;
+    const by = H - boxH - 48;
+    hud.fillStyle = 'rgba(6, 10, 24, 0.84)';
+    hud.strokeStyle = 'rgba(148, 163, 184, 0.30)';
+    hud.lineWidth = 1;
+    hud.beginPath();
+    hud.roundRect(bx, by, boxW, boxH, 8);
+    hud.fill();
+    hud.stroke();
+
+    hud.fillStyle = '#e2e8f0';
+    hud.font = '700 10.5px "Segoe UI", system-ui, sans-serif';
+    hud.fillText('Nhịp Cân Bằng (+Xanh / -Đỏ)', bx + 10, by + 16);
+
+    // Zero equilibrium line
+    const zeroY = by + 54;
+    hud.strokeStyle = 'rgba(253, 230, 138, 0.45)';
+    hud.setLineDash([4, 3]);
+    hud.beginPath();
+    hud.moveTo(bx + 10, zeroY);
+    hud.lineTo(bx + boxW - 10, zeroY);
+    hud.stroke();
+    hud.setLineDash([]);
+
+    // Plot Curve A (Blue) and Curve B (Red)
+    function plotCurve(arr, strokeColor) {
+      hud.beginPath();
+      hud.strokeStyle = strokeColor;
+      hud.lineWidth = 1.8;
+      for (let i = 0; i < HIST_LEN; i++) {
+        const idx = (histCursor + i) % HIST_LEN;
+        const px = bx + 10 + (i / (HIST_LEN - 1)) * (boxW - 20);
+        const py = zeroY - arr[idx] * 26;
+        if (i === 0) hud.moveTo(px, py);
+        else hud.lineTo(px, py);
+      }
+      hud.stroke();
+    }
+    plotCurve(histLeft, '#38bdf8');
+    plotCurve(histRight, '#fb7185');
+  }
+
+  // --- Interaction Handlers ---
+  glCanvas.addEventListener('pointerdown', (e) => {
+    dragActive = true;
+    dragMoved = false;
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+    glCanvas.setPointerCapture(e.pointerId);
+  });
+
+  glCanvas.addEventListener('pointermove', (e) => {
+    if (!dragActive) return;
+    const dx = e.clientX - lastMouseX;
+    const dy = e.clientY - lastMouseY;
+    if (Math.hypot(dx, dy) > 3) dragMoved = true;
+    camYaw -= dx * 0.0065;
+    camPitch = Math.max(-0.25, Math.min(1.25, camPitch + dy * 0.0065));
+    lastMouseX = e.clientX;
+    lastMouseY = e.clientY;
+  });
+
+  glCanvas.addEventListener('pointerup', () => {
+    if (dragActive && !dragMoved) {
+      extraPulseAmp = 0.75;
+    }
+    dragActive = false;
+  });
+
+  glCanvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    camDist = Math.max(7.5, Math.min(25.0, camDist + e.deltaY * 0.01));
+  }, { passive: false });
+
+  modeBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      mode = btn.dataset.mode;
+      modeBtns.forEach(b => b.classList.toggle('active', b === btn));
+    });
+  });
+
+  pulseBtn.addEventListener('click', () => {
+    extraPulseAmp = 0.85;
+  });
+
+  playBtn.addEventListener('click', () => {
+    paused = !paused;
+    playBtn.textContent = paused ? 'Tiếp Tục' : 'Tạm Dừng';
+    playBtn.classList.toggle('active', paused);
+  });
+
+  tempoSlider.addEventListener('input', () => {
+    tempoScale = parseFloat(tempoSlider.value);
+    tempoVal.textContent = tempoScale.toFixed(1) + 'x';
+  });
+
+  compSlider.addEventListener('input', () => {
+    compRatio = parseFloat(compSlider.value);
+    compVal.textContent = Math.round(compRatio * 100) + '%';
+  });
+
+  waveSlider.addEventListener('input', () => {
+    waveFreqScale = parseFloat(waveSlider.value);
+    waveVal.textContent = waveFreqScale.toFixed(1) + 'x';
+  });
+
+  // --- Main Loop ---
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.disable(gl.DEPTH_TEST);
+
+  let lastFrameTs = performance.now();
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.min(0.035, (now - lastFrameTs) / 1000);
+    lastFrameTs = now;
+
+    if (!paused) {
+      simTime += dt;
+      extraPulseAmp *= Math.exp(-dt * 1.4);
+    }
+
+    const st = getPendulumState(simTime);
+    if (!paused) {
+      histLeft[histCursor] = st.A.pol;
+      histRight[histCursor] = st.B.pol;
+      histCursor = (histCursor + 1) % HIST_LEN;
+    }
+
+    gl.clearColor(0.012, 0.022, 0.065, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    const mvp = getCameraMatrix();
+    drawScene(mvp, st);
+    drawHud(mvp, st);
+
+    frameCount++;
+    if (now - lastFpsTs >= 500) {
+      currentFps = Math.round((frameCount * 1000) / (now - lastFpsTs));
+      frameCount = 0;
+      lastFpsTs = now;
+      const modeName = mode === 'mirror_balance' ? 'Cân Bằng Đối Xứng' : 'Xuyên Gương Nhịp Điệu';
+      statsBadge.textContent = `WebGL | ${modeName} | ${currentFps} FPS`;
+    }
+  }
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

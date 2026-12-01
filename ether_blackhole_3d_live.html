@@ -1,0 +1,473 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>3D Fluid-Ether Black Hole Simulator (60 FPS, Flat Euclidean Space)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #04060d;
+    color: #e6edf3;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 9px 14px;
+    background: rgba(10, 15, 27, 0.96);
+    border-bottom: 1px solid #1e293b;
+    z-index: 10;
+  }
+  .title-block h1 {
+    font-size: 14.5px;
+    font-weight: 650;
+    color: #fb923c;
+  }
+  .title-block p {
+    font-size: 11px;
+    color: #94a3b8;
+    margin-top: 2px;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 7px;
+  }
+  button {
+    background: #141e33;
+    color: #e2e8f0;
+    border: 1px solid #2b3e60;
+    border-radius: 6px;
+    padding: 5px 10px;
+    font-size: 11.5px;
+    cursor: pointer;
+  }
+  button:hover { background: #1c2d4d; border-color: #fb923c; }
+  button.active {
+    background: #f97316;
+    color: #09090b;
+    border-color: #fdba74;
+    font-weight: 600;
+  }
+  .slider-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 11.5px;
+    color: #cbd5e1;
+    background: #0e1627;
+    border: 1px solid #233352;
+    border-radius: 6px;
+    padding: 4px 9px;
+  }
+  input[type="range"] { width: 88px; accent-color: #fb923c; }
+  #stage {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    cursor: grab;
+  }
+  #stage:active { cursor: grabbing; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .hud-left {
+    position: absolute;
+    left: 14px;
+    bottom: 14px;
+    background: rgba(8, 12, 22, 0.86);
+    border: 1px solid #24334d;
+    border-radius: 8px;
+    padding: 9px 13px;
+    font-size: 11.5px;
+    line-height: 1.48;
+    max-width: 470px;
+    pointer-events: none;
+  }
+  .hud-left strong { color: #fb923c; }
+  .hud-right {
+    position: absolute;
+    right: 14px;
+    bottom: 14px;
+    background: rgba(8, 12, 22, 0.86);
+    border: 1px solid #24334d;
+    border-radius: 8px;
+    padding: 7px 11px;
+    font-size: 11.5px;
+    font-family: Consolas, monospace;
+    color: #86efac;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="title-block">
+    <h1>3D Fluid-Ether Black Hole (Draining Vortex Sonic Horizon — Zero Curved Spacetime)</h1>
+    <p>Flat 3D Euclidean Space: v<sub>r</sub>(r) = &minus;c&radic;(r<sub>h</sub>/r), v<sub>total</sub> &ge; c traps outgoing waves inside r &le; r<sub>h</sub> &middot; Drag to rotate 3D &middot; Scroll to zoom</p>
+  </div>
+  <div class="controls">
+    <button id="diskBtn" class="active">Vortex Disk</button>
+    <button id="raysBtn" class="active">3D Wave Rays</button>
+    <button id="ergoBtn" class="active">Horizon &amp; Ergo</button>
+    <button id="playBtn">Pause</button>
+    <button id="resetBtn">Reset View</button>
+    <div class="slider-wrap">
+      <span>Vortex Spin J</span>
+      <input id="spinSlider" type="range" min="0.0" max="0.9" step="0.05" value="0.45" />
+      <span id="spinVal">0.45</span>
+    </div>
+    <div class="slider-wrap">
+      <span>Speed</span>
+      <input id="speedSlider" type="range" min="0.2" max="2.5" step="0.1" value="1.0" />
+      <span id="speedVal">1.0x</span>
+    </div>
+  </div>
+</header>
+
+<div id="stage">
+  <canvas id="canvas"></canvas>
+  <div class="hud-left">
+    <strong>Ether Waterfall Horizon (r = r<sub>h</sub>):</strong> Radial ether inflow reaches light speed
+    <i>v<sub>r</sub> = c</i> at the black sphere (<i>r<sub>h</sub></i>). Inside <i>r &lt; r<sub>h</sub></i>, the inward ether current sweeps
+    even outward-aimed wavepackets inward (red dashed rays). Blue rays bend around the vortex and escape.
+  </div>
+  <div class="hud-right" id="fpsBadge">60 FPS</div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById("canvas");
+  const ctx = canvas.getContext("2d");
+  const fpsBadge = document.getElementById("fpsBadge");
+  const diskBtn = document.getElementById("diskBtn");
+  const raysBtn = document.getElementById("raysBtn");
+  const ergoBtn = document.getElementById("ergoBtn");
+  const playBtn = document.getElementById("playBtn");
+  const resetBtn = document.getElementById("resetBtn");
+  const spinSlider = document.getElementById("spinSlider");
+  const spinVal = document.getElementById("spinVal");
+  const speedSlider = document.getElementById("speedSlider");
+  const speedVal = document.getElementById("speedVal");
+
+  let width = 1280, height = 720, dpr = 1;
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = canvas.parentElement.clientWidth;
+    height = canvas.parentElement.clientHeight;
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  let yaw = 0.58, pitch = 0.36, camDist = 20.0;
+  let dragging = false, lastX = 0, lastY = 0;
+  let paused = false, speed = 1.0, spinJ = 0.45, simTime = 0.0;
+  let showDisk = true, showRays = true, showErgo = true;
+
+  canvas.addEventListener("pointerdown", (e) => {
+    dragging = true; lastX = e.clientX; lastY = e.clientY;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    yaw += (e.clientX - lastX) * 0.007;
+    pitch = Math.max(-1.45, Math.min(1.45, pitch + (e.clientY - lastY) * 0.007));
+    lastX = e.clientX; lastY = e.clientY;
+  });
+  canvas.addEventListener("pointerup", () => { dragging = false; });
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    camDist = Math.max(7.5, Math.min(44.0, camDist + e.deltaY * 0.015));
+  }, { passive: false });
+
+  function toggleBtn(btn, getter, setter) {
+    btn.addEventListener("click", () => {
+      const nv = !getter();
+      setter(nv);
+      btn.classList.toggle("active", nv);
+    });
+  }
+  toggleBtn(diskBtn, () => showDisk, (v) => { showDisk = v; });
+  toggleBtn(raysBtn, () => showRays, (v) => { showRays = v; });
+  toggleBtn(ergoBtn, () => showErgo, (v) => { showErgo = v; });
+
+  playBtn.addEventListener("click", () => { paused = !paused; playBtn.textContent = paused ? "Play" : "Pause"; });
+  resetBtn.addEventListener("click", () => { yaw = 0.58; pitch = 0.36; camDist = 20.0; });
+  speedSlider.addEventListener("input", () => {
+    speed = parseFloat(speedSlider.value);
+    speedVal.textContent = speed.toFixed(1) + "x";
+  });
+
+  // Acoustic-ether draining vortex velocity v(x, y, z)
+  const R_H = 1.0;
+  function etherVel(x, y, z) {
+    const r = Math.hypot(x, y, z);
+    const rr = Math.max(r, 0.25);
+    const vRadFac = -Math.sqrt(R_H / rr) / rr;
+    const rho2 = x * x + y * y + 0.35 * 0.35;
+    return [
+      vRadFac * x - spinJ * (y / rho2),
+      vRadFac * y + spinJ * (x / rho2),
+      vRadFac * z
+    ];
+  }
+
+  function gradVDotK(x, y, z, kx, ky, kz) {
+    const eps = 1e-4;
+    const dot = (vx, vy, vz) => vx * kx + vy * ky + vz * kz;
+    const vpX = dot(...etherVel(x + eps, y, z)), vmX = dot(...etherVel(x - eps, y, z));
+    const vpY = dot(...etherVel(x, y + eps, z)), vmY = dot(...etherVel(x, y - eps, z));
+    const vpZ = dot(...etherVel(x, y, z + eps)), vmZ = dot(...etherVel(x, y, z - eps));
+    return [(vpX - vmX) / (2 * eps), (vpY - vmY) / (2 * eps), (vpZ - vmZ) / (2 * eps)];
+  }
+
+  function integrateWaveRay(y0, z0) {
+    let x = -10.5, y = y0, z = z0;
+    const [vx0] = etherVel(x, y, z);
+    let kx = 1.0 / (1.0 + vx0), ky = 0.0, kz = 0.0;
+    const pts = [[x, y, z]];
+    let captured = false;
+    const dt = 0.14;
+
+    function deriv(sx, sy, sz, skx, sky, skz) {
+      const v = etherVel(sx, sy, sz);
+      const km = Math.hypot(skx, sky, skz);
+      const gk = gradVDotK(sx, sy, sz, skx, sky, skz);
+      return [skx / km + v[0], sky / km + v[1], skz / km + v[2], -gk[0], -gk[1], -gk[2]];
+    }
+
+    for (let s = 0; s < 220; s++) {
+      const k1 = deriv(x, y, z, kx, ky, kz);
+      const k2 = deriv(x + 0.5*dt*k1[0], y + 0.5*dt*k1[1], z + 0.5*dt*k1[2], kx + 0.5*dt*k1[3], ky + 0.5*dt*k1[4], kz + 0.5*dt*k1[5]);
+      const k3 = deriv(x + 0.5*dt*k2[0], y + 0.5*dt*k2[1], z + 0.5*dt*k2[2], kx + 0.5*dt*k2[3], ky + 0.5*dt*k2[4], kz + 0.5*dt*k2[5]);
+      const k4 = deriv(x + dt*k3[0], y + dt*k3[1], z + dt*k3[2], kx + dt*k3[3], ky + dt*k3[4], kz + dt*k3[5]);
+      x += (dt / 6) * (k1[0] + 2*k2[0] + 2*k3[0] + k4[0]);
+      y += (dt / 6) * (k1[1] + 2*k2[1] + 2*k3[1] + k4[1]);
+      z += (dt / 6) * (k1[2] + 2*k2[2] + 2*k3[2] + k4[2]);
+      kx += (dt / 6) * (k1[3] + 2*k2[3] + 2*k3[3] + k4[3]);
+      ky += (dt / 6) * (k1[4] + 2*k2[4] + 2*k3[4] + k4[4]);
+      kz += (dt / 6) * (k1[5] + 2*k2[5] + 2*k3[5] + k4[5]);
+      pts.push([x, y, z]);
+      const r = Math.hypot(x, y, z);
+      if (r < 0.72 * R_H) { captured = true; break; }
+      if (r > 11.8) break;
+    }
+    return { pts, captured };
+  }
+
+  let waveRays = [];
+  function rebuildRays() {
+    waveRays = [];
+    for (const y0 of [-4.2, -3.1, -2.1, -1.0, 0.3, 1.5, 2.7, 3.8, 4.9]) {
+      for (const z0 of [-1.4, 0.0, 1.4]) {
+        waveRays.push(integrateWaveRay(y0, z0));
+      }
+    }
+  }
+  rebuildRays();
+
+  spinSlider.addEventListener("input", () => {
+    spinJ = parseFloat(spinSlider.value);
+    spinVal.textContent = spinJ.toFixed(2);
+    rebuildRays();
+  });
+
+  // Accretion/Vortex Ether Disk Particles
+  const diskParticles = [];
+  for (let i = 0; i < 650; i++) {
+    const r = 1.05 + Math.random() * 6.5;
+    diskParticles.push({
+      r,
+      ang: Math.random() * 2 * Math.PI,
+      z: (Math.random() - 0.5) * 0.28 * (1 + r * 0.15)
+    });
+  }
+
+  // Outer 3D waterfall ether particles streaming inward from all directions
+  const sinkParticles = [];
+  for (let i = 0; i < 240; i++) {
+    const u = Math.random() * 2 - 1;
+    const th = Math.random() * 2 * Math.PI;
+    const sq = Math.sqrt(1 - u * u);
+    sinkParticles.push({
+      dir: [sq * Math.cos(th), sq * Math.sin(th), u],
+      r: 1.0 + Math.random() * 8.0
+    });
+  }
+
+  function project(x, y, z) {
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    const rx = x * cy - y * sy;
+    const ry = x * sy + y * cy;
+    const rz = z;
+    const py = ry * cp - rz * sp;
+    const pz = ry * sp + rz * cp;
+    const depth = camDist - py;
+    if (depth < 0.8) return null;
+    const scale = (Math.min(width, height) * 1.15) / depth;
+    return { sx: width * 0.5 + rx * scale, sy: height * 0.50 - pz * scale, depth, scale };
+  }
+
+  function drawWireSphere(rad, col, alpha) {
+    ctx.strokeStyle = `rgba(${col},${alpha})`;
+    ctx.lineWidth = 0.8;
+    const rings = 6, segs = 32;
+    for (let ir = 1; ir < rings; ir++) {
+      const th = (Math.PI * ir) / rings;
+      const rr = rad * Math.sin(th), zz = rad * Math.cos(th);
+      ctx.beginPath();
+      for (let is = 0; is <= segs; is++) {
+        const ph = (2 * Math.PI * is) / segs;
+        const p = project(rr * Math.cos(ph), rr * Math.sin(ph), zz);
+        if (!p) continue;
+        if (is === 0) ctx.moveTo(p.sx, p.sy);
+        else ctx.lineTo(p.sx, p.sy);
+      }
+      ctx.stroke();
+    }
+  }
+
+  let lastTs = performance.now(), fpsCount = 0, fpsTimer = 0;
+
+  function frame(now) {
+    const rawDt = Math.max(0, Math.min(0.05, (now - lastTs) * 0.001));
+    lastTs = now;
+    const dt = paused ? 0.0 : rawDt * speed;
+    simTime += dt;
+
+    fpsCount++;
+    fpsTimer += rawDt;
+    if (fpsTimer >= 0.35) {
+      fpsBadge.textContent = `${Math.round(fpsCount / fpsTimer)} FPS`;
+      fpsCount = 0; fpsTimer = 0;
+    }
+
+    ctx.fillStyle = "#04060d";
+    ctx.fillRect(0, 0, width, height);
+
+    if (showErgo) {
+      drawWireSphere(1.0 + 0.55 * spinJ, "251,146,60", 0.20);
+    }
+
+    const drawList = [];
+
+    // Draw 3D rays + animated wavepackets
+    if (showRays) {
+      for (let i = 0; i < waveRays.length; i++) {
+        const ray = waveRays[i];
+        ctx.strokeStyle = ray.captured ? "rgba(244, 63, 94, 0.55)" : "rgba(56, 189, 248, 0.45)";
+        ctx.lineWidth = ray.captured ? 1.5 : 1.15;
+        ctx.beginPath();
+        let started = false;
+        for (const [rx, ry, rz] of ray.pts) {
+          const p = project(rx, ry, rz);
+          if (!p) continue;
+          if (!started) { ctx.moveTo(p.sx, p.sy); started = true; }
+          else ctx.lineTo(p.sx, p.sy);
+        }
+        ctx.stroke();
+
+        const frac = (simTime * 0.38 + (i % 5) * 0.2) % 1.0;
+        const idx = Math.max(0, Math.min(ray.pts.length - 1, Math.floor(frac * (ray.pts.length - 1))));
+        const pt = ray.pts[idx];
+        const pp = project(pt[0], pt[1], pt[2]);
+        if (pp) {
+          drawList.push({
+            type: "pulse",
+            p: pp,
+            r: Math.max(2.2, 0.14 * pp.scale),
+            col: ray.captured ? "#fda4af" : "#fde047"
+          });
+        }
+      }
+    }
+
+    // Update & collect 3D swirling vortex disk particles
+    if (showDisk) {
+      for (const dp of diskParticles) {
+        // Draining bathtub kinematics: v_r = -sqrt(R_H/r), omega_swirl = (0.5 + 1.8*spinJ)/r^1.6
+        dp.r -= dt * (0.45 * Math.sqrt(R_H / dp.r));
+        dp.ang += dt * ((0.35 + 1.9 * spinJ) / Math.pow(dp.r, 1.55));
+        if (dp.r < 0.85 * R_H) {
+          dp.r = 6.2 + Math.random() * 1.4;
+          dp.ang = Math.random() * 2 * Math.PI;
+        }
+        const p = project(dp.r * Math.cos(dp.ang), dp.r * Math.sin(dp.ang), dp.z);
+        if (p) {
+          const heat = Math.max(0, Math.min(1, (4.2 - dp.r) / 3.2));
+          const rC = 255;
+          const gC = Math.round(115 + 125 * heat);
+          const bC = Math.round(35 + 190 * Math.pow(heat, 2));
+          drawList.push({
+            type: "disk",
+            p,
+            r: Math.max(1.3, (0.08 + 0.06 * heat) * p.scale),
+            col: `rgba(${rC},${gC},${bC},${(0.45 + 0.45 * heat).toFixed(2)})`
+          });
+        }
+      }
+    }
+
+    // Outer 3D waterfall inflow particles
+    for (const sp of sinkParticles) {
+      sp.r -= dt * (1.25 * Math.sqrt(R_H / sp.r));
+      if (sp.r < 0.85 * R_H) sp.r = 7.8 + Math.random() * 1.2;
+      const p = project(sp.dir[0] * sp.r, sp.dir[1] * sp.r, sp.dir[2] * sp.r);
+      if (p) {
+        drawList.push({
+          type: "sink",
+          p,
+          r: Math.max(1.1, 0.065 * p.scale),
+          col: "rgba(148, 163, 184, 0.42)"
+        });
+      }
+    }
+
+    // Black Hole Sonic Horizon Sphere (r = R_H)
+    const core = project(0, 0, 0);
+    if (core) drawList.push({ type: "horizon", p: core, r: R_H * core.scale });
+
+    drawList.sort((a, b) => b.p.depth - a.p.depth);
+
+    for (const item of drawList) {
+      if (item.type === "horizon") {
+        // Glowing orange photon-capture ring around pitch-black sonic horizon
+        const grad = ctx.createRadialGradient(item.p.sx, item.p.sy, item.r * 0.88, item.p.sx, item.p.sy, item.r * 1.38);
+        grad.addColorStop(0.0, "#000000");
+        grad.addColorStop(0.72, "#000000");
+        grad.addColorStop(0.84, "rgba(251, 146, 60, 0.92)");
+        grad.addColorStop(1.0, "rgba(251, 146, 60, 0)");
+        ctx.fillStyle = grad;
+        ctx.beginPath();
+        ctx.arc(item.p.sx, item.p.sy, item.r * 1.38, 0, 2 * Math.PI);
+        ctx.fill();
+
+        ctx.fillStyle = "#000000";
+        ctx.beginPath();
+        ctx.arc(item.p.sx, item.p.sy, item.r * 0.95, 0, 2 * Math.PI);
+        ctx.fill();
+      } else {
+        ctx.fillStyle = item.col;
+        ctx.beginPath();
+        ctx.arc(item.p.sx, item.p.sy, item.r, 0, 2 * Math.PI);
+        ctx.fill();
+      }
+    }
+
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>

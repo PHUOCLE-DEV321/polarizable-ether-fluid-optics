@@ -1,0 +1,731 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Black Hole Superfluid Ether Core — Lõi Đặc Chống Kỳ Dị (WebGL 3D)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  html, body {
+    width: 100%; height: 100%; overflow: hidden;
+    background: #02050d; color: #e2e8f0;
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    user-select: none;
+  }
+  #glCanvas, #hudCanvas {
+    position: absolute; top: 0; left: 0; width: 100%; height: 100%;
+    display: block;
+  }
+  #hudCanvas { pointer-events: none; }
+
+  .topbar {
+    position: absolute; top: 10px; left: 10px; right: 10px;
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between;
+    gap: 8px; padding: 9px 13px;
+    background: rgba(5, 10, 24, 0.86);
+    border: 1px solid rgba(56, 189, 248, 0.28);
+    border-radius: 10px;
+    backdrop-filter: blur(10px);
+    z-index: 10;
+  }
+  .title-block h1 {
+    font-size: 13.5px; font-weight: 700;
+    background: linear-gradient(90deg, #38bdf8, #fde68a, #fb7185);
+    -webkit-background-clip: text; background-clip: text; color: transparent;
+  }
+  .title-block p { font-size: 10.5px; color: #94a3b8; margin-top: 2px; }
+
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+  button {
+    background: rgba(15, 23, 42, 0.92); color: #cbd5e1;
+    border: 1px solid rgba(148, 163, 184, 0.28);
+    border-radius: 6px; padding: 4px 9px; font-size: 11px; font-weight: 600;
+    cursor: pointer; transition: all 0.14s ease;
+  }
+  button:hover { border-color: #38bdf8; color: #ffffff; }
+  button.active {
+    background: rgba(14, 165, 233, 0.26);
+    border-color: #38bdf8; color: #ffffff;
+    box-shadow: 0 0 10px rgba(56, 189, 248, 0.24);
+  }
+  button.singularity.active {
+    background: rgba(225, 29, 72, 0.28);
+    border-color: #fb7185; color: #ffffff;
+  }
+  .slider-group {
+    display: flex; align-items: center; gap: 5px;
+    background: rgba(15, 23, 42, 0.72);
+    border: 1px solid rgba(148, 163, 184, 0.2);
+    border-radius: 6px; padding: 3px 7px;
+    font-size: 10.5px; color: #cbd5e1;
+  }
+  .slider-group input[type="range"] { width: 58px; accent-color: #38bdf8; cursor: pointer; }
+
+  .left-panel {
+    position: absolute; left: 10px; bottom: 10px; width: 350px;
+    background: rgba(5, 10, 24, 0.87);
+    border: 1px solid rgba(56, 189, 248, 0.24);
+    border-radius: 10px; padding: 10px 12px;
+    font-size: 11px; line-height: 1.44; color: #cbd5e1;
+    backdrop-filter: blur(10px); z-index: 10;
+  }
+  .left-panel h2 { font-size: 11.5px; color: #38bdf8; margin-bottom: 5px; }
+  .tel-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 5px;
+    margin-top: 6px; padding-top: 6px;
+    border-top: 1px solid rgba(148, 163, 184, 0.16);
+    font-family: Consolas, monospace; font-size: 10.5px;
+  }
+  .tel-box { background: rgba(15, 23, 42, 0.72); border-radius: 5px; padding: 4px 7px; }
+  .tel-lbl { color: #94a3b8; font-size: 9.5px; display: block; }
+  .tel-val { color: #fde68a; font-weight: 700; }
+
+  .bottom-right {
+    position: absolute; right: 10px; bottom: 10px;
+    background: rgba(5, 10, 24, 0.88);
+    border: 1px solid rgba(52, 211, 153, 0.32);
+    border-radius: 8px; padding: 6px 11px;
+    font-family: Consolas, monospace; font-size: 11px; color: #6ee7b7;
+    z-index: 10; pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<canvas id="glCanvas"></canvas>
+<canvas id="hudCanvas"></canvas>
+
+<div class="topbar">
+  <div class="title-block">
+    <h1>Bài Toán #3: Bên Trong Tâm Hố Đen — Lõi Siêu Lỏng Ê-te Chống Sụp Đổ Kỳ Dị (WebGL 3D)</h1>
+    <p>Kéo xoay 3D · Cuộn zoom · Click không gian hoặc bấm Bắn Sóng Thăm Dò xem phản xạ từ Lõi Đặc r_core bên trong chân trời âm thanh r_s</p>
+  </div>
+  <div class="controls">
+    <button class="mode-btn active" data-mode="superfluid_core">Lõi Siêu Lỏng (Không Kỳ Dị)</button>
+    <button class="mode-btn singularity" data-mode="classical_singularity">Kỳ Dị Cổ Điển (Sụp r → 0)</button>
+    <button id="probeBtn">Bắn Sóng Thăm Dò Tâm</button>
+    <button id="playBtn">Tạm Dừng</button>
+    <div class="slider-group">
+      <span>Độ cứng lõi</span>
+      <input id="coreSlider" type="range" min="0.4" max="2.0" step="0.1" value="1.1" />
+      <span id="coreVal">1.1x</span>
+    </div>
+    <div class="slider-group">
+      <span>Xoáy hút</span>
+      <input id="spinSlider" type="range" min="0.4" max="2.0" step="0.1" value="1.2" />
+      <span id="spinVal">1.2x</span>
+    </div>
+    <div class="slider-group">
+      <span>Tốc độ âm c_s</span>
+      <input id="csSlider" type="range" min="0.7" max="1.5" step="0.05" value="1.0" />
+      <span id="csVal">1.00</span>
+    </div>
+  </div>
+</div>
+
+<div class="left-panel">
+  <h2>Hố Đen Không Có Điểm Vô Cực: Chuyển Pha Siêu Thanh</h2>
+  <p>
+    Dòng Ê-te đổ vào vượt tốc độ âm thanh tại <b style="color:#38bdf8;">Chân trời âm thanh r<sub>s</sub> (M = 1)</b>. Ở mô hình cổ điển, tốc độ vọt lên ∞ tại r → 0. Với <b>Lõi Siêu Lỏng Ê-te</b>, áp suất đẩy đàn hồi (<b style="color:#fde68a;">P<sub>lõi</sub> ∝ ρ<sup>γ</sup></b>) chặn đứng sự sụp đổ tại <b>r<sub>core</sub></b>, tạo ra lõi sáng hữu hạn, <b>phản xạ dội ngược sóng thăm dò</b> và phóng <b>luồng phun hai cực</b> thoát ra ngoài.
+  </p>
+  <div class="tel-grid">
+    <div class="tel-box"><span class="tel-lbl">Chân trời âm thanh r_s</span><span class="tel-val" id="telRs">--</span></div>
+    <div class="tel-box"><span class="tel-lbl">Bán kính Lõi Đặc r_core</span><span class="tel-val" id="telRcore">--</span></div>
+    <div class="tel-box"><span class="tel-lbl">Mach cực đại M_max</span><span class="tel-val" id="telMach">--</span></div>
+    <div class="tel-box"><span class="tel-lbl">Đáp ứng tại tâm</span><span class="tel-val" id="telCoreState">--</span></div>
+  </div>
+</div>
+
+<div class="bottom-right" id="statsBadge">WebGL | Lõi Siêu Lỏng Ê-te | 60 FPS</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const glCanvas = document.getElementById('glCanvas');
+  const hudCanvas = document.getElementById('hudCanvas');
+  const hud = hudCanvas.getContext('2d');
+  const gl = glCanvas.getContext('webgl', { antialias: true, alpha: false });
+  if (!gl) { alert('WebGL không được hỗ trợ.'); return; }
+
+  // UI refs
+  const modeBtns = Array.from(document.querySelectorAll('.mode-btn'));
+  const probeBtn = document.getElementById('probeBtn');
+  const playBtn = document.getElementById('playBtn');
+  const coreSlider = document.getElementById('coreSlider');
+  const spinSlider = document.getElementById('spinSlider');
+  const csSlider = document.getElementById('csSlider');
+  const coreVal = document.getElementById('coreVal');
+  const spinVal = document.getElementById('spinVal');
+  const csVal = document.getElementById('csVal');
+  const telRs = document.getElementById('telRs');
+  const telRcore = document.getElementById('telRcore');
+  const telMach = document.getElementById('telMach');
+  const telCoreState = document.getElementById('telCoreState');
+  const statsBadge = document.getElementById('statsBadge');
+
+  // State
+  let simMode = 'superfluid_core'; // superfluid_core | classical_singularity
+  let paused = false;
+  let simTime = 0;
+  let coreStiff = 1.1;
+  let spinScale = 1.2;
+  let csScale = 1.0;
+
+  // Probe wave pulses: { r, dir: -1 (inward) or +1 (reflected bounce!), alpha, bounced }
+  const probes = [];
+
+  // Camera
+  let camYaw = 0.56;
+  let camPitch = 0.38;
+  let camDist = 15.8;
+  let dragActive = false, dragMoved = false;
+  let lastMouseX = 0, lastMouseY = 0;
+
+  let frameCount = 0, lastFpsTs = performance.now(), currentFps = 60;
+  let W = window.innerWidth, H = window.innerHeight;
+  function resize() {
+    const dpr = Math.min(window.devicePixelRatio || 1, 2);
+    W = window.innerWidth; H = window.innerHeight;
+    glCanvas.width = Math.floor(W * dpr); glCanvas.height = Math.floor(H * dpr);
+    hudCanvas.width = Math.floor(W * dpr); hudCanvas.height = Math.floor(H * dpr);
+    hud.setTransform(dpr, 0, 0, dpr, 0, 0);
+    gl.viewport(0, 0, glCanvas.width, glCanvas.height);
+  }
+  window.addEventListener('resize', resize);
+  resize();
+
+  // --- Shaders ---
+  const vsSource = `
+    attribute vec3 aPos;
+    attribute vec4 aColor;
+    attribute float aSize;
+    uniform mat4 uMVP;
+    uniform float uPointScale;
+    varying vec4 vColor;
+    void main() {
+      vec4 clip = uMVP * vec4(aPos, 1.0);
+      gl_Position = clip;
+      float w = max(clip.w, 0.5);
+      gl_PointSize = clamp(aSize * uPointScale / w, 1.2, 20.0);
+      vColor = aColor;
+    }
+  `;
+  const fsSource = `
+    precision mediump float;
+    uniform float uIsPoint;
+    varying vec4 vColor;
+    void main() {
+      if (uIsPoint > 0.5) {
+        vec2 c = gl_PointCoord - vec2(0.5);
+        float r2 = dot(c, c);
+        if (r2 > 0.25) discard;
+        float glow = exp(-r2 * 10.5);
+        gl_FragColor = vec4(vColor.rgb, vColor.a * glow);
+      } else {
+        gl_FragColor = vColor;
+      }
+    }
+  `;
+  function compileShader(type, src) {
+    const sh = gl.createShader(type); gl.shaderSource(sh, src); gl.compileShader(sh); return sh;
+  }
+  const prog = gl.createProgram();
+  gl.attachShader(prog, compileShader(gl.VERTEX_SHADER, vsSource));
+  gl.attachShader(prog, compileShader(gl.FRAGMENT_SHADER, fsSource));
+  gl.linkProgram(prog); gl.useProgram(prog);
+
+  const locPos = gl.getAttribLocation(prog, 'aPos');
+  const locColor = gl.getAttribLocation(prog, 'aColor');
+  const locSize = gl.getAttribLocation(prog, 'aSize');
+  const locMVP = gl.getUniformLocation(prog, 'uMVP');
+  const locPointScale = gl.getUniformLocation(prog, 'uPointScale');
+  const locIsPoint = gl.getUniformLocation(prog, 'uIsPoint');
+  gl.enableVertexAttribArray(locPos);
+  gl.enableVertexAttribArray(locColor);
+  gl.enableVertexAttribArray(locSize);
+
+  const posBuf = gl.createBuffer(), colBuf = gl.createBuffer(), sizeBuf = gl.createBuffer();
+
+  // Matrix math
+  function matPerspective(fovRad, aspect, near, far) {
+    const f = 1.0 / Math.tan(fovRad * 0.5), nf = 1.0 / (near - far);
+    return new Float32Array([f/aspect,0,0,0, 0,f,0,0, 0,0,(far+near)*nf,-1, 0,0,2*far*near*nf,0]);
+  }
+  function matLookAt(eye, center, up) {
+    let zx = eye[0]-center[0], zy = eye[1]-center[1], zz = eye[2]-center[2];
+    let len = Math.hypot(zx, zy, zz) || 1; zx /= len; zy /= len; zz /= len;
+    let xx = up[1]*zz - up[2]*zy, xy = up[2]*zx - up[0]*zz, xz = up[0]*zy - up[1]*zx;
+    len = Math.hypot(xx, xy, xz) || 1; xx /= len; xy /= len; xz /= len;
+    const yx = zy*xz - zz*xy, yy = zz*xx - zx*xz, yz = zx*xy - zy*xx;
+    return new Float32Array([
+      xx,yx,zx,0, xy,yy,zy,0, xz,yz,zz,0,
+      -(xx*eye[0]+xy*eye[1]+xz*eye[2]), -(yx*eye[0]+yy*eye[1]+yz*eye[2]), -(zx*eye[0]+zy*eye[1]+zz*eye[2]), 1
+    ]);
+  }
+  function matMul(a, b) {
+    const out = new Float32Array(16);
+    for (let c = 0; c < 4; c++) for (let r = 0; r < 4; r++)
+      out[c*4+r] = a[r]*b[c*4] + a[4+r]*b[c*4+1] + a[8+r]*b[c*4+2] + a[12+r]*b[c*4+3];
+    return out;
+  }
+  function getCameraMatrix() {
+    const ex = camDist * Math.cos(camPitch) * Math.sin(camYaw);
+    const ey = camDist * Math.sin(camPitch);
+    const ez = camDist * Math.cos(camPitch) * Math.cos(camYaw);
+    return matMul(matPerspective(42 * Math.PI / 180, W / Math.max(H, 1), 0.2, 120.0), matLookAt([ex, ey, ez], [0, -0.35, 0], [0, 1, 0]));
+  }
+  function projectToScreen(x, y, z, mvp) {
+    const cx = mvp[0]*x + mvp[4]*y + mvp[8]*z + mvp[12];
+    const cy = mvp[1]*x + mvp[5]*y + mvp[9]*z + mvp[13];
+    const cw = mvp[3]*x + mvp[7]*y + mvp[11]*z + mvp[15];
+    if (cw <= 0.1) return null;
+    return { x: (cx / cw * 0.5 + 0.5) * W, y: (0.5 - cy / cw * 0.5) * H };
+  }
+
+  // --- Superfluid Black Hole Core Physics Model ---
+  function getRadiiAndParams() {
+    const rS = 2.65 / (csScale * csScale); // Exact sonic horizon scaling r_s = 2GM / c_s^2 ~ c_s^-2
+    const rCore = simMode === 'superfluid_core' ? (0.78 * Math.pow(coreStiff, 0.45)) : 0.05;
+    return { rS, rCore };
+  }
+
+  function evalRadialFlow(r, allowCore) {
+    const { rS, rCore } = getRadiiAndParams();
+    const cSound = 1.65 * csScale;
+    if (!allowCore) {
+      // Classical divergent sink: v_in = c_s * sqrt(rS / r) -> inf as r -> 0!
+      const rSafe = Math.max(r, 0.14);
+      const vMag = cSound * Math.sqrt(rS / rSafe);
+      const mach = vMag / cSound;
+      const pDrop = Math.min(8.5, 0.5 * vMag * vMag);
+      return { vIn: vMag, mach, pWell: -pDrop, rhoNorm: 1.0 + 0.8 * mach };
+    }
+    // Superfluid repulsive core: radial inflow crosses M_r = 1 exactly at rS, then halts cleanly at rCore!
+    const coreDamp = (r <= rCore) ? 0.0 : (1.0 - Math.exp(-Math.pow((r - rCore) / (0.42 * rCore), 1.6)));
+    const vRaw = cSound * Math.sqrt(rS / Math.max(r, rCore * 0.85));
+    const vIn = vRaw * coreDamp;
+    const vSwirl = (spinScale * 1.45 * rS) / Math.max(r, rCore * 0.9);
+    const vTot = Math.hypot(vIn, vSwirl * 0.55);
+    const mach = vIn / cSound; // Radial acoustic Mach number (M_r = 1.0 at r = r_s)
+    // Bounded Bernoulli + Quantum repulsive pressure hump near rCore!
+    const pRepulse = coreStiff * 2.35 * Math.exp(-Math.pow(r / (1.05 * rCore), 2));
+    const pWell = -0.38 * vTot * vTot + pRepulse;
+    const rhoNorm = 1.0 + 2.8 * Math.exp(-Math.pow(r / (1.25 * rCore), 2));
+    return { vIn, vSwirl, mach, pWell, rhoNorm };
+  }
+
+  // --- 1,800 Ether & Plasma Flow Tracers (Inflow -> Horizon -> Superfluid Jet Recycle OR Singularity Swallow) ---
+  const N_TRACERS = 1800;
+  const tPos = new Float32Array(N_TRACERS * 3);
+  const tPrev = new Float32Array(N_TRACERS * 3);
+  const tMode = new Uint8Array(N_TRACERS); // 0 = infalling disk, 1 = polar jet bounce
+  const tAge = new Float32Array(N_TRACERS);
+
+  function spawnTracer(i, init) {
+    const rad = init ? (1.1 + Math.random() * 5.8) : (5.0 + Math.random() * 1.6);
+    const ang = Math.random() * Math.PI * 2;
+    const y = (Math.random() - 0.5) * 0.9;
+    tPos[i*3] = rad * Math.cos(ang);
+    tPos[i*3+1] = y;
+    tPos[i*3+2] = rad * Math.sin(ang);
+    tPrev[i*3] = tPos[i*3]; tPrev[i*3+1] = y; tPrev[i*3+2] = tPos[i*3+2];
+    tMode[i] = 0;
+    tAge[i] = init ? Math.random() * 3.0 : 0.0;
+  }
+  for (let i = 0; i < N_TRACERS; i++) spawnTracer(i, true);
+
+  function stepTracers(dt) {
+    const allowCore = (simMode === 'superfluid_core');
+    const { rCore } = getRadiiAndParams();
+    for (let i = 0; i < N_TRACERS; i++) {
+      const idx = i * 3;
+      const x = tPos[idx], y = tPos[idx+1], z = tPos[idx+2];
+      tPrev[idx] = x; tPrev[idx+1] = y; tPrev[idx+2] = z;
+      const rHoriz = Math.hypot(x, z) + 1e-4;
+      const rSph = Math.hypot(x, y, z) + 1e-4;
+
+      if (tMode[i] === 0) {
+        const f = evalRadialFlow(rSph, allowCore);
+        const vSwirl = (spinScale * 2.1 * 2.5) / (rHoriz + 0.45);
+        const vx = (-z / rHoriz) * vSwirl - (x / rSph) * f.vIn;
+        const vz = ( x / rHoriz) * vSwirl - (z / rSph) * f.vIn;
+        const vy = -y * 0.75 - (y / rSph) * f.vIn * 0.4;
+        tPos[idx] += vx * dt * 0.72;
+        tPos[idx+1] += vy * dt * 0.72;
+        tPos[idx+2] += vz * dt * 0.72;
+        tAge[i] += dt;
+
+        if (allowCore && rSph <= rCore * 1.18) {
+          // Deflect cleanly at the non-singular superfluid core into twin polar jets!
+          tMode[i] = 1;
+          tPos[idx+1] = (y >= 0 ? 1 : -1) * rCore * 1.05;
+        } else if (!allowCore && rSph < 0.24) {
+          spawnTracer(i, false);
+        } else if (tAge[i] > 6.0 || rSph > 8.5) {
+          spawnTracer(i, false);
+        }
+      } else {
+        // Helical bipolar jet escaping upward/downward from the solid superfluid core!
+        const signY = y >= 0 ? 1 : -1;
+        const jetSpeed = 3.2 * coreStiff;
+        const vSwirl = spinScale * 2.6 / (rHoriz + 0.35);
+        const vx = (-z / rHoriz) * vSwirl + x * 0.18;
+        const vz = ( x / rHoriz) * vSwirl + z * 0.18;
+        const vy = signY * jetSpeed;
+        tPos[idx] += vx * dt * 0.72;
+        tPos[idx+1] += vy * dt * 0.72;
+        tPos[idx+2] += vz * dt * 0.72;
+        tAge[i] += dt;
+        if (Math.abs(tPos[idx+1]) > 5.4 || tAge[i] > 6.0) spawnTracer(i, false);
+      }
+    }
+  }
+
+  // Dynamic WebGL buffers
+  const MAX_VERTS = 16000;
+  const posArr = new Float32Array(MAX_VERTS * 3);
+  const colArr = new Float32Array(MAX_VERTS * 4);
+  const sizeArr = new Float32Array(MAX_VERTS);
+  function pushVert(idx, x, y, z, r, g, b, a, sz) {
+    posArr[idx*3]=x; posArr[idx*3+1]=y; posArr[idx*3+2]=z;
+    colArr[idx*4]=r; colArr[idx*4+1]=g; colArr[idx*4+2]=b; colArr[idx*4+3]=a;
+    sizeArr[idx]=sz;
+  }
+  function flushDraw(count, drawMode, pointScale, isPoint) {
+    if (count <= 0) return;
+    gl.bindBuffer(gl.ARRAY_BUFFER, posBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, posArr.subarray(0, count * 3), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locPos, 3, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, colBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, colArr.subarray(0, count * 4), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locColor, 4, gl.FLOAT, false, 0, 0);
+    gl.bindBuffer(gl.ARRAY_BUFFER, sizeBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, sizeArr.subarray(0, count), gl.DYNAMIC_DRAW);
+    gl.vertexAttribPointer(locSize, 1, gl.FLOAT, false, 0, 0);
+    gl.uniform1f(locPointScale, pointScale);
+    gl.uniform1f(locIsPoint, isPoint ? 1.0 : 0.0);
+    gl.drawArrays(drawMode, 0, count);
+  }
+
+  // Precomputed Fibonacci core sphere (260 pts)
+  const CORE_PTS = 260;
+  const coreDirs = new Float32Array(CORE_PTS * 3);
+  {
+    const golden = Math.PI * (3 - Math.sqrt(5));
+    for (let i = 0; i < CORE_PTS; i++) {
+      const y = 1 - (i / (CORE_PTS - 1)) * 2;
+      const r = Math.sqrt(Math.max(0, 1 - y * y));
+      const th = golden * i;
+      coreDirs[i*3] = Math.cos(th)*r; coreDirs[i*3+1] = y; coreDirs[i*3+2] = Math.sin(th)*r;
+    }
+  }
+
+  function drawScene(mvp) {
+    gl.uniformMatrix4fv(locMVP, false, mvp);
+    const allowCore = (simMode === 'superfluid_core');
+    const { rS, rCore } = getRadiiAndParams();
+
+    // 1. LINE PASS: Tracer streaks + Sonic Horizon Sphere Cage (r_s)
+    let v = 0;
+    for (let i = 0; i < N_TRACERS; i++) {
+      const idx = i * 3;
+      const x = tPos[idx], y = tPos[idx+1], z = tPos[idx+2];
+      const dx = x - tPrev[idx], dy = y - tPrev[idx+1], dz = z - tPrev[idx+2];
+      const d = Math.hypot(dx, dy, dz);
+      if (d > 0.9 || d < 1e-4) continue;
+      const r = Math.hypot(x, y, z);
+      const fade = Math.min(1, tAge[i] * 2.5);
+      let c;
+      if (tMode[i] === 1) {
+        // Bipolar bounce jet: luminous cyan-emerald
+        c = [0.35, 0.95, 0.85];
+      } else if (r < rS) {
+        // Supersonic zone inside horizon: hot amber -> crimson
+        c = [1.0, 0.45 + 0.35 * (r / rS), 0.25];
+      } else {
+        c = [0.22, 0.72, 1.0];
+      }
+      pushVert(v++, x - dx*2.6, y - dy*2.6, z - dz*2.6, c[0], c[1], c[2], 0.10 * fade, 1);
+      pushVert(v++, x, y, z, c[0], c[1], c[2], 0.84 * fade, 1);
+    }
+
+    // Sonic Horizon Sphere Rings (r = r_s, M = 1)
+    const segs = 48;
+    const hCol = [0.22, 0.85, 1.0, 0.48];
+    for (let k = 0; k < segs; k++) {
+      const a0 = (k/segs)*Math.PI*2, a1 = ((k+1)/segs)*Math.PI*2;
+      const c0 = Math.cos(a0)*rS, s0 = Math.sin(a0)*rS;
+      const c1 = Math.cos(a1)*rS, s1 = Math.sin(a1)*rS;
+      pushVert(v++, c0, 0, s0, ...hCol, 1); pushVert(v++, c1, 0, s1, ...hCol, 1);
+      pushVert(v++, c0, s0, 0, 0.22, 0.85, 1.0, 0.24, 1); pushVert(v++, c1, s1, 0, 0.22, 0.85, 1.0, 0.24, 1);
+      pushVert(v++, 0, s0, c0, 0.22, 0.85, 1.0, 0.24, 1); pushVert(v++, 0, s1, c1, 0.22, 0.85, 1.0, 0.24, 1);
+    }
+    flushDraw(v, gl.LINES, 1.0, false);
+
+    // 2. POINT PASS: Pressure Bowl Floor + Superfluid Core Sphere + Probe Echo Waves
+    v = 0;
+    const GN = 48;
+    const span = 12.6;
+    for (let iz = 0; iz < GN; iz++) {
+      const z = (iz / (GN - 1) - 0.5) * span;
+      for (let ix = 0; ix < GN; ix++) {
+        const x = (ix / (GN - 1) - 0.5) * span;
+        const r = Math.hypot(x, z);
+        const f = evalRadialFlow(r, allowCore);
+        // Probe wave vertical ripple on the pressure mesh
+        let rip = 0;
+        for (const pr of probes) {
+          const dr = r - pr.r;
+          rip += pr.alpha * Math.exp(-(dr*dr)/0.25) * Math.cos(dr * 6.0) * 0.35;
+        }
+        const yWell = -2.0 + Math.max(-4.8, f.pWell * 0.45) + rip;
+        const machNorm = Math.min(1.0, f.mach / 2.2);
+        const bounceBright = (allowCore && r < rCore * 1.4) ? 0.55 : 0.0;
+        pushVert(
+          v++, x, yWell, z,
+          0.14 + 0.78 * machNorm + bounceBright * 0.4,
+          0.40 + 0.45 * bounceBright + 0.35 * Math.abs(rip),
+          0.85 - 0.55 * machNorm + 0.35 * bounceBright,
+          0.26 + 0.58 * machNorm + 0.3 * Math.abs(rip),
+          2.6 + 2.2 * machNorm + bounceBright * 2.5
+        );
+      }
+    }
+
+    // Center Core (Dense Finite Superfluid Ball vs Tiny Black Hole Singularity Pit!)
+    if (allowCore) {
+      const rot = simTime * spinScale * 2.4;
+      const cr = Math.cos(rot), sr = Math.sin(rot);
+      for (let i = 0; i < CORE_PTS; i++) {
+        const dx = coreDirs[i*3], dy = coreDirs[i*3+1], dz = coreDirs[i*3+2];
+        const rx = dx * cr - dz * sr, rz = dx * sr + dz * cr;
+        pushVert(v++, rx * rCore, dy * rCore, rz * rCore, 1.0, 0.90, 0.48, 0.92, 6.2);
+      }
+      pushVert(v++, 0, 0, 0, 1.0, 0.98, 0.85, 0.98, 16.0);
+    } else {
+      // Singular black void marker at r=0
+      pushVert(v++, 0, 0, 0, 1.0, 0.18, 0.28, 0.95, 11.0);
+    }
+
+    // Probe acoustic wave shell (cyan inward, emerald/gold after core bounce!)
+    for (const pr of probes) {
+      const pPts = 90;
+      const col = pr.dir > 0 ? [0.45, 1.0, 0.72] : [0.35, 0.88, 1.0];
+      for (let i = 0; i < pPts; i++) {
+        const th = (i / pPts) * Math.PI * 2;
+        pushVert(v++, Math.cos(th) * pr.r, 0.05, Math.sin(th) * pr.r, col[0], col[1], col[2], pr.alpha * 0.92, 5.2);
+      }
+    }
+
+    flushDraw(v, gl.POINTS, 34.0, true);
+  }
+
+  // --- Live Radial Mach M(r) & Pressure P(r) HUD Charts ---
+  function drawHudAndCharts(mvp) {
+    hud.clearRect(0, 0, W, H);
+    const allowCore = (simMode === 'superfluid_core');
+    const { rS, rCore } = getRadiiAndParams();
+
+    // Compute peak Mach
+    let maxMach = 0, maxRho = 1;
+    for (let r = 0.25; r <= 6.0; r += 0.15) {
+      const f = evalRadialFlow(r, allowCore);
+      maxMach = Math.max(maxMach, f.mach);
+      maxRho = Math.max(maxRho, f.rhoNorm);
+    }
+
+    telRs.textContent = `${rS.toFixed(2)} r₀ (M = 1)`;
+    telRcore.textContent = allowCore ? `${rCore.toFixed(2)} r₀ (Hữu hạn)` : '0.00 (Điểm Kỳ Dị!)';
+    telMach.textContent = allowCore ? `${maxMach.toFixed(2)}x (Bị chặn)` : `→ ∞ (Phân kỳ!)`;
+    telCoreState.textContent = allowCore ? 'Phản xạ sóng + Phun cực' : 'Nuốt mất tại r → 0';
+    telCoreState.style.color = allowCore ? '#6ee7b7' : '#fb7185';
+
+    // Label r_s and r_core
+    hud.font = '600 11px "Segoe UI", system-ui, sans-serif';
+    const pRs = projectToScreen(rS, 0.35, 0, mvp);
+    if (pRs) {
+      hud.fillStyle = 'rgba(5,10,24,0.78)';
+      hud.fillRect(pRs.x - 62, pRs.y - 16, 128, 18);
+      hud.fillStyle = '#38bdf8';
+      hud.fillText('Chân trời âm thanh r_s', pRs.x - 56, pRs.y - 3);
+    }
+    const pCore = projectToScreen(0, allowCore ? rCore + 0.55 : 0.4, 0, mvp);
+    if (pCore) {
+      hud.fillStyle = 'rgba(5,10,24,0.82)';
+      const lbl = allowCore ? 'Lõi Đặc Siêu Lỏng (P < ∞)' : 'Điểm Kỳ Dị (v → ∞)';
+      hud.fillRect(pCore.x - 66, pCore.y - 16, 138, 18);
+      hud.fillStyle = allowCore ? '#fde68a' : '#fb7185';
+      hud.fillText(lbl, pCore.x - 60, pCore.y - 3);
+    }
+
+    // Bottom-right Mach(r) & Pressure P(r) profile plot
+    const bw = 340, bh = 175;
+    const bx = W - bw - 10, by = H - bh - 44;
+    hud.fillStyle = 'rgba(5, 10, 24, 0.88)';
+    hud.strokeStyle = 'rgba(56, 189, 248, 0.34)';
+    hud.lineWidth = 1;
+    hud.beginPath();
+    hud.roundRect(bx, by, bw, bh, 9);
+    hud.fill();
+    hud.stroke();
+
+    hud.fillStyle = '#e2e8f0';
+    hud.font = '700 11px "Segoe UI", system-ui, sans-serif';
+    hud.fillText('Biểu Đồ Xuyên Tâm: Mach M(r) & Áp Suất Lõi P(r)', bx + 12, by + 18);
+
+    const px0 = bx + 32, py0 = by + bh - 26;
+    const pw = bw - 48, ph = bh - 56;
+    hud.strokeStyle = 'rgba(148,163,184,0.35)';
+    hud.beginPath();
+    hud.moveTo(px0, by + 30); hud.lineTo(px0, py0); hud.lineTo(px0 + pw, py0);
+    hud.stroke();
+
+    // Dashed M = 1 horizon line
+    const yM1 = py0 - (1.0 / 3.5) * ph;
+    hud.save();
+    hud.strokeStyle = 'rgba(56, 189, 248, 0.45)';
+    hud.setLineDash([4, 3]);
+    hud.beginPath(); hud.moveTo(px0, yM1); hud.lineTo(px0 + pw, yM1); hud.stroke();
+    hud.restore();
+    hud.font = '600 9.5px Consolas, monospace';
+    hud.fillStyle = '#38bdf8';
+    hud.fillText('M=1', bx + 6, yM1 + 3);
+    hud.fillStyle = '#94a3b8';
+    hud.fillText('r=0', px0 - 6, py0 + 13);
+    hud.fillText('r_s', px0 + (rS / 6.0) * pw - 8, py0 + 13);
+    hud.fillText('6 r₀', px0 + pw - 22, py0 + 13);
+
+    // Plot Mach curve (Cyan)
+    hud.strokeStyle = '#38bdf8';
+    hud.lineWidth = 2.0;
+    hud.beginPath();
+    for (let i = 0; i <= 50; i++) {
+      const r = 0.08 + (i / 50) * 5.92;
+      const f = evalRadialFlow(r, allowCore);
+      const px = px0 + (r / 6.0) * pw;
+      const py = py0 - Math.min(1.0, f.mach / 3.5) * ph;
+      if (i === 0) hud.moveTo(px, py); else hud.lineTo(px, py);
+    }
+    hud.stroke();
+
+    // Plot normalized density/pressure bounce curve (Gold for bounded core, Red dashed for classical collapse)
+    hud.strokeStyle = allowCore ? '#fde047' : '#fb7185';
+    hud.lineWidth = 1.9;
+    hud.beginPath();
+    for (let i = 0; i <= 50; i++) {
+      const r = 0.08 + (i / 50) * 5.92;
+      const f = evalRadialFlow(r, allowCore);
+      const val = allowCore ? f.rhoNorm / 4.2 : Math.min(1.0, Math.abs(f.pWell) / 7.5);
+      const px = px0 + (r / 6.0) * pw;
+      const py = py0 - Math.min(1.0, val) * ph;
+      if (i === 0) hud.moveTo(px, py); else hud.lineTo(px, py);
+    }
+    hud.stroke();
+
+    hud.font = '600 9.5px "Segoe UI", system-ui, sans-serif';
+    hud.fillStyle = '#38bdf8'; hud.fillText('━ Số Mach v/c_s', bx + bw - 120, by + 36);
+    hud.fillStyle = allowCore ? '#fde047' : '#fb7185';
+    hud.fillText(allowCore ? '━ Mật độ lõi hữu hạn' : '━ Sụp áp suất → -∞', bx + bw - 120, by + 50);
+  }
+
+  // --- Events ---
+  glCanvas.addEventListener('pointerdown', (e) => {
+    dragActive = true; dragMoved = false; lastMouseX = e.clientX; lastMouseY = e.clientY;
+    glCanvas.setPointerCapture(e.pointerId);
+  });
+  glCanvas.addEventListener('pointermove', (e) => {
+    if (!dragActive) return;
+    const dx = e.clientX - lastMouseX, dy = e.clientY - lastMouseY;
+    if (Math.hypot(dx, dy) > 3) dragMoved = true;
+    camYaw -= dx * 0.0065;
+    camPitch = Math.max(-0.35, Math.min(1.38, camPitch + dy * 0.0065));
+    lastMouseX = e.clientX; lastMouseY = e.clientY;
+  });
+  glCanvas.addEventListener('pointerup', () => {
+    if (dragActive && !dragMoved) {
+      probes.push({ r: 5.8, dir: -1, alpha: 1.0, bounced: false });
+    }
+    dragActive = false;
+  });
+  glCanvas.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    camDist = Math.max(7.5, Math.min(28.0, camDist + e.deltaY * 0.01));
+  }, { passive: false });
+
+  modeBtns.forEach(btn => {
+    btn.addEventListener('click', () => {
+      simMode = btn.dataset.mode;
+      modeBtns.forEach(b => b.classList.toggle('active', b === btn));
+    });
+  });
+  probeBtn.addEventListener('click', () => {
+    probes.push({ r: 5.8, dir: -1, alpha: 1.0, bounced: false });
+  });
+  playBtn.addEventListener('click', () => {
+    paused = !paused;
+    playBtn.textContent = paused ? 'Tiếp Tục' : 'Tạm Dừng';
+    playBtn.classList.toggle('active', paused);
+  });
+  coreSlider.addEventListener('input', () => {
+    coreStiff = parseFloat(coreSlider.value); coreVal.textContent = coreStiff.toFixed(1) + 'x';
+  });
+  spinSlider.addEventListener('input', () => {
+    spinScale = parseFloat(spinSlider.value); spinVal.textContent = spinScale.toFixed(1) + 'x';
+  });
+  csSlider.addEventListener('input', () => {
+    csScale = parseFloat(csSlider.value); csVal.textContent = csScale.toFixed(2);
+  });
+
+  // --- Loop ---
+  gl.enable(gl.BLEND);
+  gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  gl.disable(gl.DEPTH_TEST);
+  for (let w = 0; w < 22; w++) stepTracers(0.02);
+
+  let lastTs = performance.now();
+  function animate(now) {
+    requestAnimationFrame(animate);
+    const dt = Math.max(0.0, Math.min(0.035, (now - lastTs) / 1000));
+    lastTs = now;
+
+    if (!paused) {
+      simTime += dt;
+      stepTracers(dt);
+      const allowCore = (simMode === 'superfluid_core');
+      const { rCore } = getRadiiAndParams();
+      for (let i = probes.length - 1; i >= 0; i--) {
+        const pr = probes[i];
+        pr.r += pr.dir * dt * 2.8 * csScale;
+        if (allowCore && pr.dir < 0 && pr.r <= rCore) {
+          pr.r = rCore;
+          pr.dir = 1; // Bounces off finite solid superfluid core!
+          pr.bounced = true;
+        } else if (!allowCore && pr.r <= 0.12) {
+          probes.splice(i, 1); // Swallowed completely at singularity!
+          continue;
+        }
+        if (pr.bounced) pr.alpha *= Math.exp(-dt * 0.45);
+        if (pr.r > 6.6 || pr.alpha < 0.04) probes.splice(i, 1);
+      }
+    }
+
+    gl.clearColor(0.008, 0.018, 0.050, 1.0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+
+    const mvp = getCameraMatrix();
+    drawScene(mvp);
+    drawHudAndCharts(mvp);
+
+    frameCount++;
+    if (now - lastFpsTs >= 500) {
+      currentFps = Math.round((frameCount * 1000) / (now - lastFpsTs));
+      frameCount = 0; lastFpsTs = now;
+      const modeName = simMode === 'superfluid_core' ? 'Lõi Siêu Lỏng Ê-te' : 'Kỳ Dị Cổ Điển';
+      statsBadge.textContent = `WebGL | ${modeName} | ${currentFps} FPS`;
+    }
+  }
+  requestAnimationFrame(animate);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Pure-Tesla 3D Ether Simulator (Flat Euclidean Space, 60 FPS)</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    background: #070b14;
+    color: #e6edf3;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    overflow: hidden;
+    height: 100vh;
+    display: flex;
+    flex-direction: column;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 10px;
+    padding: 10px 16px;
+    background: rgba(13, 20, 34, 0.96);
+    border-bottom: 1px solid #1f2d47;
+    z-index: 10;
+  }
+  .title-block h1 {
+    font-size: 15px;
+    font-weight: 650;
+    color: #7dd3fc;
+    letter-spacing: 0.2px;
+  }
+  .title-block p {
+    font-size: 11.5px;
+    color: #94a3b8;
+    margin-top: 2px;
+  }
+  .controls {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 8px;
+  }
+  button {
+    background: #162238;
+    color: #e2e8f0;
+    border: 1px solid #2b3f63;
+    border-radius: 6px;
+    padding: 6px 11px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: background 0.15s, border-color 0.15s;
+  }
+  button:hover { background: #1e3050; border-color: #38bdf8; }
+  button.active {
+    background: #0ea5e9;
+    color: #04111d;
+    border-color: #7dd3fc;
+    font-weight: 600;
+  }
+  .slider-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    font-size: 12px;
+    color: #cbd5e1;
+    background: #10192b;
+    border: 1px solid #233452;
+    border-radius: 6px;
+    padding: 4px 10px;
+  }
+  input[type="range"] { width: 88px; accent-color: #38bdf8; }
+  #stage {
+    position: relative;
+    flex: 1;
+    width: 100%;
+    cursor: grab;
+  }
+  #stage:active { cursor: grabbing; }
+  canvas { display: block; width: 100%; height: 100%; }
+  .hud {
+    position: absolute;
+    left: 14px;
+    bottom: 14px;
+    background: rgba(9, 15, 27, 0.84);
+    border: 1px solid #243656;
+    border-radius: 8px;
+    padding: 9px 13px;
+    font-size: 12px;
+    line-height: 1.45;
+    max-width: 460px;
+    pointer-events: none;
+  }
+  .hud strong { color: #38bdf8; }
+  .fps-badge {
+    position: absolute;
+    right: 14px;
+    bottom: 14px;
+    background: rgba(9, 15, 27, 0.84);
+    border: 1px solid #243656;
+    border-radius: 6px;
+    padding: 5px 10px;
+    font-size: 11.5px;
+    color: #86efac;
+    font-family: Consolas, monospace;
+    pointer-events: none;
+  }
+</style>
+</head>
+<body>
+<header>
+  <div class="title-block">
+    <h1>Pure-Tesla 3D Ether Simulator (Flat 3D Euclidean Space & Absolute Time t)</h1>
+    <p>Zero Relativity / Zero Curved Spacetime — Drag to rotate 3D · Scroll to zoom</p>
+  </div>
+  <div class="controls">
+    <button class="mode-btn active" data-mode="wave">1. 3D Scalar Wave S (B = 0)</button>
+    <button class="mode-btn" data-mode="sink">2. 3D Sink Flow &amp; Ray Bundle</button>
+    <button class="mode-btn" data-mode="vortex">3. 3D MacCullagh Vortex Ring</button>
+    <button id="playBtn">Pause</button>
+    <button id="resetBtn">Reset View</button>
+    <div class="slider-wrap">
+      <span>Speed</span>
+      <input id="speedSlider" type="range" min="0.2" max="2.5" step="0.1" value="1.0" />
+      <span id="speedVal">1.0x</span>
+    </div>
+  </div>
+</header>
+
+<div id="stage">
+  <canvas id="canvas"></canvas>
+  <div class="hud" id="hudText"></div>
+  <div class="fps-badge" id="fpsBadge">60 FPS</div>
+</div>
+
+<script>
+(() => {
+  const canvas = document.getElementById("canvas");
+  const ctx = canvas.getContext("2d");
+  const hudText = document.getElementById("hudText");
+  const fpsBadge = document.getElementById("fpsBadge");
+  const playBtn = document.getElementById("playBtn");
+  const resetBtn = document.getElementById("resetBtn");
+  const speedSlider = document.getElementById("speedSlider");
+  const speedVal = document.getElementById("speedVal");
+
+  let width = 1280, height = 720, dpr = 1;
+  function resize() {
+    dpr = Math.min(window.devicePixelRatio || 1, 2);
+    width = canvas.parentElement.clientWidth;
+    height = canvas.parentElement.clientHeight;
+    canvas.width = Math.floor(width * dpr);
+    canvas.height = Math.floor(height * dpr);
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  }
+  window.addEventListener("resize", resize);
+  resize();
+
+  // Camera & interaction state
+  let yaw = 0.65, pitch = 0.42, camDist = 24.0;
+  let dragging = false, lastX = 0, lastY = 0;
+  let paused = false, speed = 1.0, simTime = 0.0;
+  let activeMode = "wave";
+
+  canvas.addEventListener("pointerdown", (e) => {
+    dragging = true;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    canvas.setPointerCapture(e.pointerId);
+  });
+  canvas.addEventListener("pointermove", (e) => {
+    if (!dragging) return;
+    const dx = e.clientX - lastX;
+    const dy = e.clientY - lastY;
+    lastX = e.clientX;
+    lastY = e.clientY;
+    yaw += dx * 0.0075;
+    pitch = Math.max(-1.45, Math.min(1.45, pitch + dy * 0.0075));
+  });
+  canvas.addEventListener("pointerup", () => { dragging = false; });
+  canvas.addEventListener("wheel", (e) => {
+    e.preventDefault();
+    camDist = Math.max(9.0, Math.min(48.0, camDist + e.deltaY * 0.015));
+  }, { passive: false });
+
+  playBtn.addEventListener("click", () => {
+    paused = !paused;
+    playBtn.textContent = paused ? "Play" : "Pause";
+  });
+  resetBtn.addEventListener("click", () => {
+    yaw = 0.65; pitch = 0.42; camDist = 24.0;
+  });
+  speedSlider.addEventListener("input", () => {
+    speed = parseFloat(speedSlider.value);
+    speedVal.textContent = speed.toFixed(1) + "x";
+  });
+
+  const HUD_INFO = {
+    wave: "<strong>Mode 1 — 3D Longitudinal Scalar Wave S(r,t):</strong> Oscillating Wardenclyffe source radiates spherical compression/rarefaction shells at speed <i>c</i> with <b>B = 0</b>. Particles oscillate longitudinally along radial <b>E</b>.",
+    sink: "<strong>Mode 2 — 3D Hydrodynamic Ether Sink &amp; Euclidean Rays:</strong> Incompressible ether flows radially inward <b>v<sub>M</sub> = -Q<sub>M</sub>/(4&pi;r&sup2;) r&#770;</b> while classical compression <i>n(r) = 1 + k/r</i> refracts a 3D ring of rays in flat space.",
+    vortex: "<strong>Mode 3 — 3D MacCullagh–Tesla Elastic Vortex Ring:</strong> Toroidal vortex core (<b>&Omega; &harr; E</b>) drives divergence-free 3D poloidal ether velocity streamlines (<b>u &harr; H</b>) via Biot–Savart mechanics."
+  };
+  function updateHud() { hudText.innerHTML = HUD_INFO[activeMode]; }
+  updateHud();
+
+  document.querySelectorAll(".mode-btn").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".mode-btn").forEach((b) => b.classList.remove("active"));
+      btn.classList.add("active");
+      activeMode = btn.dataset.mode;
+      updateHud();
+    });
+  });
+
+  // 3D Projection helper
+  function project(x, y, z) {
+    const cy = Math.cos(yaw), sy = Math.sin(yaw);
+    const cp = Math.cos(pitch), sp = Math.sin(pitch);
+    // Rotate around Z (yaw), then tilt (pitch)
+    const rx = x * cy - y * sy;
+    const ry = x * sy + y * cy;
+    const rz = z;
+    const py = ry * cp - rz * sp;
+    const pz = ry * sp + rz * cp;
+    const depth = camDist - py;
+    if (depth < 1.0) return null;
+    const scale = (Math.min(width, height) * 1.15) / depth;
+    return { sx: width * 0.5 + rx * scale, sy: height * 0.52 - pz * scale, depth, scale };
+  }
+
+  function drawAxesCube(limit) {
+    const corners = [
+      [-limit,-limit,-limit],[limit,-limit,-limit],[limit,limit,-limit],[-limit,limit,-limit],
+      [-limit,-limit,limit],[limit,-limit,limit],[limit,limit,limit],[-limit,limit,limit]
+    ];
+    const edges = [[0,1],[1,2],[2,3],[3,0],[4,5],[5,6],[6,7],[7,4],[0,4],[1,5],[2,6],[3,7]];
+    ctx.strokeStyle = "rgba(100, 130, 180, 0.20)";
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    for (const [a, b] of edges) {
+      const pa = project(...corners[a]);
+      const pb = project(...corners[b]);
+      if (pa && pb) { ctx.moveTo(pa.sx, pa.sy); ctx.lineTo(pb.sx, pb.sy); }
+    }
+    ctx.stroke();
+  }
+
+  // ------------------------------------------------------------------
+  // Precompute Mode 1 data: 3D Scalar Wave lattice + radial rays
+  // ------------------------------------------------------------------
+  const waveGridN = 28, waveLim = 9.0;
+  const waveDirs = [];
+  for (let i = 0; i < 42; i++) {
+    // Fibonacci sphere points for radial longitudinal E-particles
+    const phi = Math.acos(1 - 2 * (i + 0.5) / 42);
+    const th = Math.PI * (1 + Math.sqrt(5)) * i;
+    waveDirs.push([Math.sin(phi) * Math.cos(th), Math.sin(phi) * Math.sin(th), Math.cos(phi)]);
+  }
+
+  // ------------------------------------------------------------------
+  // Precompute Mode 2 data: 3D Euclidean Eikonal Rays + Sink Particles
+  // ------------------------------------------------------------------
+  const kFluid = 0.85;
+  function nGrad(x, y, z) {
+    const r = Math.hypot(x, y, z);
+    const n = 1.0 + kFluid / r;
+    const fac = -kFluid / (r * r * r);
+    return [n, fac * x, fac * y, fac * z];
+  }
+  function integrateRay3D(y0, z0) {
+    let x = -12.0, y = y0, z = z0;
+    const [n0] = nGrad(x, y, z);
+    let px = n0, py = 0.0, pz = 0.0;
+    const pts = [[x, y, z]];
+    const dl = 0.22;
+    for (let s = 0; s < 140 && x < 12.5; s++) {
+      const [n, gx, gy, gz] = nGrad(x, y, z);
+      const xh = x + 0.5 * dl * (px / n);
+      const yh = y + 0.5 * dl * (py / n);
+      const zh = z + 0.5 * dl * (pz / n);
+      const pxh = px + 0.5 * dl * gx;
+      const pyh = py + 0.5 * dl * gy;
+      const pzh = pz + 0.5 * dl * gz;
+      const [nh, gxh, gyh, gzh] = nGrad(xh, yh, zh);
+      x += dl * (pxh / nh);
+      y += dl * (pyh / nh);
+      z += dl * (pzh / nh);
+      px += dl * gxh;
+      py += dl * gyh;
+      pz += dl * gzh;
+      pts.push([x, y, z]);
+    }
+    return pts;
+  }
+  const sinkRays = [];
+  for (const bRad of [2.5, 4.3]) {
+    for (let k = 0; k < 8; k++) {
+      const ang = (2 * Math.PI * k) / 8;
+      sinkRays.push({ b: bRad, pts: integrateRay3D(bRad * Math.cos(ang), bRad * Math.sin(ang)) });
+    }
+  }
+  const sinkParticles = [];
+  for (let i = 0; i < 320; i++) {
+    const u = Math.random() * 2 - 1;
+    const th = Math.random() * 2 * Math.PI;
+    const sq = Math.sqrt(1 - u * u);
+    sinkParticles.push({
+      dir: [sq * Math.cos(th), sq * Math.sin(th), u],
+      r: 1.4 + Math.random() * 8.6
+    });
+  }
+
+  // ------------------------------------------------------------------
+  // Precompute Mode 3 data: 3D MacCullagh Vortex Ring + Biot-Savart Lines
+  // ------------------------------------------------------------------
+  const R_ring = 3.2, aCore = 0.45, M_seg = 96;
+  const ringPts = [], dlVecs = [];
+  for (let i = 0; i < M_seg; i++) {
+    const th = (2 * Math.PI * i) / M_seg;
+    const dth = (2 * Math.PI) / M_seg;
+    ringPts.push([R_ring * Math.cos(th), R_ring * Math.sin(th), 0]);
+    dlVecs.push([-R_ring * Math.sin(th) * dth, R_ring * Math.cos(th) * dth, 0]);
+  }
+  function vortexVel(x, y, z) {
+    let ux = 0, uy = 0, uz = 0;
+    for (let i = 0; i < M_seg; i++) {
+      const rx = x - ringPts[i][0], ry = y - ringPts[i][1], rz = z - ringPts[i][2];
+      const r2 = rx * rx + ry * ry + rz * rz + aCore * aCore;
+      const inv = 1.0 / (r2 * Math.sqrt(r2));
+      const [lx, ly, lz] = dlVecs[i];
+      ux += (ly * rz - lz * ry) * inv;
+      uy += (lz * rx - lx * rz) * inv;
+      uz += (lx * ry - ly * rx) * inv;
+    }
+    return [ux, uy, uz];
+  }
+  const vortexLoops = [];
+  for (let k = 0; k < 8; k++) {
+    const phi = (2 * Math.PI * k) / 8;
+    for (const rOff of [-1.45, 1.45]) {
+      let cx = (R_ring + rOff) * Math.cos(phi);
+      let cy = (R_ring + rOff) * Math.sin(phi);
+      let cz = 0.0;
+      const loop = [[cx, cy, cz]];
+      const ds = 0.14;
+      for (let s = 0; s < 105; s++) {
+        const [ux, uy, uz] = vortexVel(cx, cy, cz);
+        const mag = Math.hypot(ux, uy, uz);
+        if (mag < 1e-6) break;
+        cx += ds * ux / mag;
+        cy += ds * uy / mag;
+        cz += ds * uz / mag;
+        loop.push([cx, cy, cz]);
+      }
+      vortexLoops.push({ pts: loop, phaseOffset: (k * 0.23 + (rOff > 0 ? 0.5 : 0.0)) % 1.0 });
+    }
+  }
+
+  // ------------------------------------------------------------------
+  // Render Modes
+  // ------------------------------------------------------------------
+  function renderWaveMode(t) {
+    drawAxesCube(9.0);
+    const items = [];
+    const k = 1.45, omega = 3.2;
+
+    // Equatorial height relief grid z = -5.5 + 1.5 * S(r,t)
+    for (let ix = 0; ix < waveGridN; ix++) {
+      for (let iy = 0; iy < waveGridN; iy++) {
+        const x = -waveLim + (2 * waveLim * ix) / (waveGridN - 1);
+        const y = -waveLim + (2 * waveLim * iy) / (waveGridN - 1);
+        const r = Math.hypot(x, y) + 0.65;
+        const val = (2.1 / r) * Math.sin(k * r - omega * t) * Math.exp(-0.012 * r * r);
+        const p = project(x, y, -4.6 + 1.45 * val);
+        if (p) items.push({ type: "dot", p, val, r: 2.3 });
+      }
+    }
+
+    // 3D longitudinal E-flux particles oscillating radially along 42 directions
+    for (const d of waveDirs) {
+      for (let shell = 1; shell <= 4; shell++) {
+        const rBase = shell * 2.0 + ((t * 1.4) % 2.0);
+        if (rBase > 8.8) continue;
+        const osc = 0.25 * Math.sin(k * rBase - omega * t);
+        const rr = rBase + osc;
+        const p = project(d[0] * rr, d[1] * rr, d[2] * rr);
+        if (p) {
+          const val = Math.cos(k * rBase - omega * t);
+          items.push({ type: "orb", p, val, radius: Math.max(1.8, 0.22 * p.scale) });
+        }
+      }
+    }
+
+    // Central Tesla sphere
+    const center = project(0, 0, 0);
+    if (center) items.push({ type: "core", p: center, radius: Math.max(8, 0.72 * center.scale), color: "#facc15" });
+
+    items.sort((a, b) => b.p.depth - a.p.depth);
+    for (const it of items) {
+      if (it.type === "core") {
+        const g = ctx.createRadialGradient(it.p.sx, it.p.sy, 1, it.p.sx, it.p.sy, it.radius * 1.8);
+        g.addColorStop(0, "#fef08a");
+        g.addColorStop(0.55, "#eab308");
+        g.addColorStop(1, "rgba(234,179,8,0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(it.p.sx, it.p.sy, it.radius * 1.8, 0, 2 * Math.PI);
+        ctx.fill();
+      } else {
+        const cNorm = Math.max(-1, Math.min(1, it.val));
+        const rCol = cNorm >= 0 ? 255 : Math.round(90 + 165 * (1 + cNorm));
+        const bCol = cNorm <= 0 ? 255 : Math.round(90 + 165 * (1 - cNorm));
+        const gCol = Math.round(135 + 80 * (1 - Math.abs(cNorm)));
+        ctx.fillStyle = `rgba(${rCol},${gCol},${bCol},${it.type === "orb" ? 0.92 : 0.78})`;
+        ctx.beginPath();
+        ctx.arc(it.p.sx, it.p.sy, it.type === "orb" ? it.radius : it.r, 0, 2 * Math.PI);
+        ctx.fill();
+      }
+    }
+  }
+
+  function renderSinkMode(t, dt) {
+    drawAxesCube(9.0);
+    const drawList = [];
+
+    // Draw 3D rays
+    for (const ray of sinkRays) {
+      ctx.strokeStyle = ray.b < 3.0 ? "rgba(56, 189, 248, 0.78)" : "rgba(74, 222, 128, 0.65)";
+      ctx.lineWidth = ray.b < 3.0 ? 1.8 : 1.3;
+      ctx.beginPath();
+      let started = false;
+      for (const [rx, ry, rz] of ray.pts) {
+        const p = project(rx, ry, rz);
+        if (!p) continue;
+        if (!started) { ctx.moveTo(p.sx, p.sy); started = true; }
+        else ctx.lineTo(p.sx, p.sy);
+      }
+      ctx.stroke();
+
+      // Animated light-pulse wavepacket moving along each 3D ray
+      const frac = ((t * 0.38 + (ray.b < 3.0 ? 0 : 0.45)) % 1.0);
+      const idx = Math.min(ray.pts.length - 1, Math.floor(frac * (ray.pts.length - 1)));
+      const pt = ray.pts[idx];
+      const pp = project(pt[0], pt[1], pt[2]);
+      if (pp) drawList.push({ p: pp, r: Math.max(2.6, 0.19 * pp.scale), col: "#fde047" });
+    }
+
+    // Update & collect 3D inward sink fluid particles (v ~ 1/r^2)
+    for (const sp of sinkParticles) {
+      sp.r -= dt * (4.5 / (sp.r * sp.r) + 0.35);
+      if (sp.r < 1.15) sp.r = 9.5 + Math.random() * 1.2;
+      const pp = project(sp.dir[0] * sp.r, sp.dir[1] * sp.r, sp.dir[2] * sp.r);
+      if (pp) {
+        const alpha = Math.min(0.95, 0.25 + 1.8 / sp.r);
+        drawList.push({ p: pp, r: Math.max(1.5, 0.11 * pp.scale), col: `rgba(248, 113, 113, ${alpha.toFixed(2)})` });
+      }
+    }
+
+    const core = project(0, 0, 0);
+    if (core) drawList.push({ p: core, r: Math.max(10, 0.95 * core.scale), col: "#dc2626", isCore: true });
+
+    drawList.sort((a, b) => b.p.depth - a.p.depth);
+    for (const item of drawList) {
+      ctx.fillStyle = item.col;
+      ctx.beginPath();
+      ctx.arc(item.p.sx, item.p.sy, item.r, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+  }
+
+  function renderVortexMode(t) {
+    drawAxesCube(6.0);
+    const orbs = [];
+
+    // Draw vortex core ring (rotating glow)
+    ctx.strokeStyle = "#f43f5e";
+    ctx.lineWidth = 4.0;
+    ctx.beginPath();
+    for (let i = 0; i <= M_seg; i++) {
+      const pt = ringPts[i % M_seg];
+      const p = project(pt[0], pt[1], pt[2]);
+      if (!p) continue;
+      if (i === 0) ctx.moveTo(p.sx, p.sy);
+      else ctx.lineTo(p.sx, p.sy);
+    }
+    ctx.stroke();
+
+    // Draw 3D poloidal streamlines + animated ether-flow tracers
+    for (const lp of vortexLoops) {
+      ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+      ctx.lineWidth = 1.4;
+      ctx.beginPath();
+      let started = false;
+      for (const pt of lp.pts) {
+        const p = project(pt[0], pt[1], pt[2]);
+        if (!p) continue;
+        if (!started) { ctx.moveTo(p.sx, p.sy); started = true; }
+        else ctx.lineTo(p.sx, p.sy);
+      }
+      ctx.stroke();
+
+      for (let m = 0; m < 3; m++) {
+        const frac = (t * 0.42 + lp.phaseOffset + m / 3.0) % 1.0;
+        const idx = Math.floor(frac * (lp.pts.length - 1));
+        const pt = lp.pts[idx];
+        const p = project(pt[0], pt[1], pt[2]);
+        if (p) orbs.push({ p, r: Math.max(2.3, 0.16 * p.scale) });
+      }
+    }
+
+    orbs.sort((a, b) => b.p.depth - a.p.depth);
+    ctx.fillStyle = "#bae6fd";
+    for (const o of orbs) {
+      ctx.beginPath();
+      ctx.arc(o.p.sx, o.p.sy, o.r, 0, 2 * Math.PI);
+      ctx.fill();
+    }
+  }
+
+  // Main 60 FPS animation loop
+  let lastTs = performance.now();
+  let fpsCount = 0, fpsTimer = 0;
+
+  function frame(now) {
+    const rawDt = Math.min(0.05, (now - lastTs) * 0.001);
+    lastTs = now;
+    const dt = paused ? 0.0 : rawDt * speed;
+    simTime += dt;
+
+    fpsCount++;
+    fpsTimer += rawDt;
+    if (fpsTimer >= 0.4) {
+      fpsBadge.textContent = `${Math.round(fpsCount / fpsTimer)} FPS`;
+      fpsCount = 0;
+      fpsTimer = 0;
+    }
+
+    ctx.fillStyle = "#070b14";
+    ctx.fillRect(0, 0, width, height);
+
+    if (activeMode === "wave") renderWaveMode(simTime);
+    else if (activeMode === "sink") renderSinkMode(simTime, dt);
+    else renderVortexMode(simTime);
+
+    requestAnimationFrame(frame);
+  }
+  requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
